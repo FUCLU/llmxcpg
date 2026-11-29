@@ -1,0 +1,3862 @@
+{
+  "release": "full-test-v7",
+  "upstream": {
+    "repo_id": "QCRI/LLMxCPG-Code",
+    "repo_type": "dataset",
+    "revision": "47e15c9ba41366068133c38f83d719345cf2a59c",
+    "url": "https://huggingface.co/datasets/QCRI/LLMxCPG-Code/resolve/47e15c9ba41366068133c38f83d719345cf2a59c/all_source_code.zip",
+    "sha256": "66c1cdab5064d9dd11e2f1aaafb8721ad0607aa6be95715cf35d0d2985d6909a",
+    "bytes": 15663727,
+    "zip_members": 15349
+  },
+  "datasets": {
+    "sven": {
+      "reference_file": "sven_test.json",
+      "reference_sha256": "fb60f4fc8a2a9d3bfd3d3fdd6ea384184001b664a4e62a55ef6b56da825f6bf9",
+      "prepared_test_records": 254,
+      "threshold": 0.334,
+      "full_pipeline_ready": true,
+      "mapped_test_source_programs": 41,
+      "sources": [
+        {
+          "file_name": "sven_vul_205.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_205.c",
+          "upstream_member": "sven_vul_205.c",
+          "sha256": "1992842eac224eeb06279a1fe7dd02ac87e4e92c7001e92c84b8fe5a90eec960",
+          "reference_row_indices": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_202.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_202.c",
+          "upstream_member": "sven_vul_202.c",
+          "sha256": "54ea2ca52f7300f934f531951e12a38d0b191904f2e6f93ee84a5907fd8ba4b2",
+          "reference_row_indices": [
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_201.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_201.c",
+          "upstream_member": "sven_vul_201.c",
+          "sha256": "4b6654e5e0516430df2073445ce7c8c5b06a83fef49ed02d6ea640832abf7225",
+          "reference_row_indices": [
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_200.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_200.c",
+          "upstream_member": "sven_safe_200.c",
+          "sha256": "f9e8badb5ea78254589a1a1aa97fa8f1868a191f844a9af2166b915905ec8630",
+          "reference_row_indices": [
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_200.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_200.c",
+          "upstream_member": "sven_vul_200.c",
+          "sha256": "40d4c47b1245b692131fa3967da51db12809177c02eb5698b3a03a9cf1858c04",
+          "reference_row_indices": [
+            31
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_199.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_199.c",
+          "upstream_member": "sven_safe_199.c",
+          "sha256": "30e6c60a3663cddd5a3df3d62ff317adeedde00fe9ddabdef3a16530157a63ae",
+          "reference_row_indices": [
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_199.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_199.c",
+          "upstream_member": "sven_vul_199.c",
+          "sha256": "b02cd3e49bdef80e7d889bdf41f7ab1e3958c62cebcf88f26f1bec2036f8cbcb",
+          "reference_row_indices": [
+            42
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_198.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_198.c",
+          "upstream_member": "sven_safe_198.c",
+          "sha256": "d012d0665c8ab2e8f279f2515583b07775f313e51f837dbf319cd92835dfccea",
+          "reference_row_indices": [
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_197.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_197.c",
+          "upstream_member": "sven_safe_197.c",
+          "sha256": "ac194ebdc57ac5bd2d546b83ea52292f2956eabf69294ca23c76d1773ddae106",
+          "reference_row_indices": [
+            53,
+            54,
+            55,
+            56,
+            57,
+            58
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_197.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_197.c",
+          "upstream_member": "sven_vul_197.c",
+          "sha256": "06f30b82fcc0d095c4c7602368588f608ee5219cd06edcc2b6980d12a54a95fa",
+          "reference_row_indices": [
+            59,
+            60
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_196.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_196.c",
+          "upstream_member": "sven_safe_196.c",
+          "sha256": "affe2a1d6691905069e86c600e67032b393a414ebfdbf76516ea8cda0601de02",
+          "reference_row_indices": [
+            61,
+            62
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_194.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_194.c",
+          "upstream_member": "sven_vul_194.c",
+          "sha256": "901ff773ee8743365f03e5fae36c59ae9cfcd9012c16db9c4a2000e896ab5495",
+          "reference_row_indices": [
+            63,
+            64,
+            65
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_193.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_193.c",
+          "upstream_member": "sven_safe_193.c",
+          "sha256": "597814912360b389b5052c44e771628793f8728b1b8856e2c6a8b52cc1a1f745",
+          "reference_row_indices": [
+            66,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_191.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_191.c",
+          "upstream_member": "sven_safe_191.c",
+          "sha256": "79295cfb80a0e8f699f7f555767de0ac59e47cd66f17ac2d9490e9ff77047f4d",
+          "reference_row_indices": [
+            76,
+            77,
+            78,
+            79,
+            80
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_191.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_191.c",
+          "upstream_member": "sven_vul_191.c",
+          "sha256": "2921858a0823a7375c873e27a267d4ea4f63fd955696fd1a3caad54893f09b67",
+          "reference_row_indices": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_190.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_190.c",
+          "upstream_member": "sven_safe_190.c",
+          "sha256": "0c3327b8f984366c4bf46b07e32173c1ee30392c6d0aad1244fc84769851a7d5",
+          "reference_row_indices": [
+            91
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_190.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_190.c",
+          "upstream_member": "sven_vul_190.c",
+          "sha256": "35feb0fe655ceb5989f99c6eb9af9604bc1a69d032e4455b018dffcf6ce66bd7",
+          "reference_row_indices": [
+            92
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_178.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_178.c",
+          "upstream_member": "sven_vul_178.c",
+          "sha256": "cda20827bde1251344449160046acb3331c30c9324e63850ac773dabff4e61f9",
+          "reference_row_indices": [
+            93,
+            94,
+            95
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_175.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_175.c",
+          "upstream_member": "sven_vul_175.c",
+          "sha256": "537b5541fed7d5512d953eb26f123af32e2dd7ab8e9b13daf98317abbd6b816c",
+          "reference_row_indices": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_170.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_170.c",
+          "upstream_member": "sven_vul_170.c",
+          "sha256": "719ddc41c31a01543a9b9bab812c9de49cf50e3c08edc051fd2647cbd77ee939",
+          "reference_row_indices": [
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_169.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_169.c",
+          "upstream_member": "sven_vul_169.c",
+          "sha256": "a9f5bd33e0e63012664f27347c84c65c6bcbfc01c91113f403ab90347e699591",
+          "reference_row_indices": [
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_164.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_164.c",
+          "upstream_member": "sven_safe_164.c",
+          "sha256": "18a3b74d7f8b4e235a1d9b91e31767ac4b88733d434d4d9fe9a175e59eff09a5",
+          "reference_row_indices": [
+            124,
+            125,
+            126,
+            127,
+            128,
+            129
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_163.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_163.c",
+          "upstream_member": "sven_safe_163.c",
+          "sha256": "f047c4e63489c226977d81ecf159bee2650d5192a8c4c113d878ae18022a58df",
+          "reference_row_indices": [
+            130,
+            131,
+            132,
+            133,
+            134,
+            135,
+            136,
+            137
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_163.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_163.c",
+          "upstream_member": "sven_vul_163.c",
+          "sha256": "9341b47ac2441e865fb6ea525418d58a8c09178fd2a6d582382c53b129453d3b",
+          "reference_row_indices": [
+            138,
+            139,
+            140,
+            141
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_160.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_160.c",
+          "upstream_member": "sven_safe_160.c",
+          "sha256": "c6df91b8c8a4d79bfd9827877354ced71adb3cd38dfa460ac3bf5c001ecc08c8",
+          "reference_row_indices": [
+            142,
+            143,
+            144
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_159.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_159.c",
+          "upstream_member": "sven_safe_159.c",
+          "sha256": "e6ee350a21e94925a7dd35842f6582b4e46dcdb2cddca134f487a3cb86ae0aea",
+          "reference_row_indices": [
+            145,
+            146
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_157.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_157.c",
+          "upstream_member": "sven_safe_157.c",
+          "sha256": "a5e8719fbbcb47ea17117e6f2c14215ac09ce5f122c375b3e360a52e65a9f3b6",
+          "reference_row_indices": [
+            147,
+            148,
+            149,
+            150,
+            151,
+            152
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_153.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_153.c",
+          "upstream_member": "sven_safe_153.c",
+          "sha256": "39cf2ace5eb45f80c1a406940bbf56af1a811d0972de7e94814a228ba9c49051",
+          "reference_row_indices": [
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            162
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_43.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_43.c",
+          "upstream_member": "sven_safe_43.c",
+          "sha256": "445b4e6cfb37c98203f8a522d9a0cc7009da81e05b773dd29c1e6dbee675c472",
+          "reference_row_indices": [
+            163,
+            164
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_41.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_41.c",
+          "upstream_member": "sven_safe_41.c",
+          "sha256": "6d7afd2c2426e1deaa3d8e6a6b2a59359c98a027db9c4e36cb7738e90e1d9723",
+          "reference_row_indices": [
+            165,
+            166,
+            167,
+            168,
+            169,
+            170,
+            171,
+            172,
+            173,
+            174
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_41.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_41.c",
+          "upstream_member": "sven_vul_41.c",
+          "sha256": "e4a2a047e751d21cc026f629994208ca73d87006ee2397a9b755959a37f246fd",
+          "reference_row_indices": [
+            175,
+            176
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_38.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_38.c",
+          "upstream_member": "sven_vul_38.c",
+          "sha256": "21966a13796dcfd503845366942c9fab6af6b90178394b88a03a5666bfda9149",
+          "reference_row_indices": [
+            177,
+            178,
+            179,
+            180,
+            181,
+            182,
+            183,
+            184,
+            185,
+            186
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_36.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_36.c",
+          "upstream_member": "sven_vul_36.c",
+          "sha256": "7b9f4821da1f393eaa07a3368be42378d2b4b1e8c3fa54f5b75057b4bac0fab3",
+          "reference_row_indices": [
+            187,
+            188
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_35.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_35.c",
+          "upstream_member": "sven_safe_35.c",
+          "sha256": "977068867938518bba467632d3e23bec2ffeb6f49f683efe98dad1bb8433cded",
+          "reference_row_indices": [
+            189,
+            190,
+            191,
+            192,
+            193,
+            194
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_35.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_35.c",
+          "upstream_member": "sven_vul_35.c",
+          "sha256": "af5b75881507b4fba0a924fbc26f17518d20d524666dec370f816076f6e4866f",
+          "reference_row_indices": [
+            195,
+            196,
+            197,
+            198,
+            199,
+            200,
+            201,
+            202,
+            203,
+            204
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_34.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_34.c",
+          "upstream_member": "sven_vul_34.c",
+          "sha256": "fb2376d329b4ee29c021d356408e2f7af94fe19337f2d8ff812e335af0122860",
+          "reference_row_indices": [
+            205,
+            206,
+            207,
+            208,
+            209,
+            210
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_33.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_33.c",
+          "upstream_member": "sven_safe_33.c",
+          "sha256": "1c0e3830f314f42642cdafdbd77cb001200a5833210d714dc76a22c181ba5b01",
+          "reference_row_indices": [
+            211,
+            212,
+            213
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_33.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_33.c",
+          "upstream_member": "sven_vul_33.c",
+          "sha256": "52e10a05db4fe1dee559d71312f6324f1ec933a73f1574054ddf5628c66a583a",
+          "reference_row_indices": [
+            214,
+            215,
+            216,
+            217,
+            218,
+            219,
+            220,
+            221,
+            222,
+            223
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_32.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_32.c",
+          "upstream_member": "sven_safe_32.c",
+          "sha256": "ad4f8db631e8fad72b9130b24a35288bce62182b109e6b4a9b04e84130c4dfe6",
+          "reference_row_indices": [
+            224,
+            225,
+            226,
+            227,
+            228,
+            229,
+            230,
+            231,
+            232,
+            233
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_vul_32.c",
+          "bundle_path": "data/test_sources/sven/sven_vul_32.c",
+          "upstream_member": "sven_vul_32.c",
+          "sha256": "90db242ad52daa252c08359c6c2aa7912c0f0182e16749a665b9ea6a15dd2f60",
+          "reference_row_indices": [
+            234,
+            235,
+            236,
+            237,
+            238,
+            239,
+            240,
+            241,
+            242,
+            243
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "sven_safe_31.c",
+          "bundle_path": "data/test_sources/sven/sven_safe_31.c",
+          "upstream_member": "sven_safe_31.c",
+          "sha256": "419d82309079f75b69cfe51664913c30438c3a948282c13601484900ba53746e",
+          "reference_row_indices": [
+            244,
+            245,
+            246,
+            247,
+            248,
+            249,
+            250,
+            251,
+            252,
+            253
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        }
+      ],
+      "all_reference_slice_lines_found_in_original_source": true,
+      "source_origin": "upstream_source_archive",
+      "label_conflict_sources": 0
+    },
+    "reposvul": {
+      "reference_file": "reposvul_test.json",
+      "reference_sha256": "7ba3c164c7692d45885fdd2b0ffe5a346309cd08c0833cf3cd9816778670db61",
+      "prepared_test_records": 120,
+      "threshold": 0.193,
+      "full_pipeline_ready": true,
+      "mapped_test_source_programs": 120,
+      "sources": [
+        {
+          "file_name": "vul_respovul_idx_5707.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_5707.c",
+          "upstream_member": "reposvul_test.json[0].code",
+          "sha256": "b206071ec1cf359f91b746d6d8ec2ad2c93ccc3a913954e38dc6678afbdb1269",
+          "reference_row_indices": [
+            0
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "95af6e6c1be12c7f9ce316848ea2e8e6b14771d70894038bcf0b7c436af10bf2"
+        },
+        {
+          "file_name": "vul_respovul_idx_5392.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_5392.c",
+          "upstream_member": "reposvul_test.json[1].code",
+          "sha256": "9a6e7f469e8f0da9c434f590e10566829748385e5fd5796e39846431641643cb",
+          "reference_row_indices": [
+            1
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "d4416b3aef9595c7ee53405328b8e8d76b9a2ee5389e4e9d2947645c5fe6cda5"
+        },
+        {
+          "file_name": "safe_respovul_idx_1570.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1570.c",
+          "upstream_member": "reposvul_test.json[2].code",
+          "sha256": "9e24c0b4d9a012d955cadab9a9e37788e533988b5c8577d569378d4c39a20954",
+          "reference_row_indices": [
+            2
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "a371bb9a668cac942a6a2e056c46e9c45743b152fc7634585876bcd9bf1d5a2a"
+        },
+        {
+          "file_name": "vul_respovul_idx_1554.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1554.c",
+          "upstream_member": "reposvul_test.json[3].code",
+          "sha256": "babbf9011c7fed62ca0cc75f184b7507861082b8484c1bf9891888db5a6bc372",
+          "reference_row_indices": [
+            3
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "1f20c70cdcba32eb9bff93c28c61f671b80372d48e337f44170efdf56e318d57"
+        },
+        {
+          "file_name": "vul_respovul_idx_10824.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_10824.c",
+          "upstream_member": "reposvul_test.json[4].code",
+          "sha256": "084c3253b355aec5a023e7797519b1b9134b851da7e44a64b099aba9d16ef851",
+          "reference_row_indices": [
+            4
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "1bb71b79bca9ed0ec7475a8d4c67954712c5b285e21d3f47d21ffd18420b0fe2"
+        },
+        {
+          "file_name": "safe_respovul_idx_2536.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2536.c",
+          "upstream_member": "reposvul_test.json[5].code",
+          "sha256": "440ba7fc616b4818532db286f4cd33ca794c8d5c810ff1f9de46046deae7bbd8",
+          "reference_row_indices": [
+            5
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "f9b98aad963b0595097b26e8a7792ea8a10376d746deb627417225a0a1a02fbb"
+        },
+        {
+          "file_name": "vul_respovul_idx_6382.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_6382.c",
+          "upstream_member": "reposvul_test.json[6].code",
+          "sha256": "ad54b812378ede061ac3d28e5849bae35043cba600a0e8f81c58e4c3e9a7d2f9",
+          "reference_row_indices": [
+            6
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "42eaccedec00b00ab1bc5a216bdc616fe05865710109b196403b8ce7dd7a7d2c"
+        },
+        {
+          "file_name": "vul_respovul_idx_6048.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_6048.c",
+          "upstream_member": "reposvul_test.json[7].code",
+          "sha256": "c9dcee7ae9344025ca5daca4bf9bc954cf2b426d0afc55b893e7c250ef911792",
+          "reference_row_indices": [
+            7
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "9fa718870eab4c76528fa0b599645422950d357177d4e2d55cebb80ebf1d2c72"
+        },
+        {
+          "file_name": "vul_respovul_idx_7946.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7946.c",
+          "upstream_member": "reposvul_test.json[8].code",
+          "sha256": "5016fd55e8499f65b3f845088ec4be6b1b35b2c135a844a09e285dea31173d34",
+          "reference_row_indices": [
+            8
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "acdf260e5a067952438618c153d0076421c3f5bfc653e848f230a33cd4f47633"
+        },
+        {
+          "file_name": "vul_respovul_idx_1785.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1785.c",
+          "upstream_member": "reposvul_test.json[9].code",
+          "sha256": "24ee01d1f2c896f11dfb27dab02c9ce517c1e8f37d1350bd13379f10d86eef7b",
+          "reference_row_indices": [
+            9
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "8ac8c841374b0c93955d5297ffd8b5d099e98e8b0f6d176d7f0c70430b78440c"
+        },
+        {
+          "file_name": "vul_respovul_idx_12152.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_12152.c",
+          "upstream_member": "reposvul_test.json[10].code",
+          "sha256": "499658db641feeb6d1ffa48cec7a610ee4a8626d65b3b2aaa6731611fed2882d",
+          "reference_row_indices": [
+            10
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "52d5f05ee5e7a7a47276f0a73c44e74d5f6be21d8e8c08105ac6024e4def7699"
+        },
+        {
+          "file_name": "safe_respovul_idx_4143.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4143.c",
+          "upstream_member": "reposvul_test.json[11].code",
+          "sha256": "2e1d7255bd824c2d2c4eaec8767fe8765238cab8a822a97bac8da18f452ee8fe",
+          "reference_row_indices": [
+            11
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "cded67c61aa1dc8860b610741b956aa90145980aea60f25a30ab4cb6fb3d4816"
+        },
+        {
+          "file_name": "safe_respovul_idx_5806.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_5806.c",
+          "upstream_member": "reposvul_test.json[12].code",
+          "sha256": "cb0428f830969e1c0db29c4148c6290284a224b013120fda29a33708806eedfa",
+          "reference_row_indices": [
+            12
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "3cebe6ee6d09977c2e6fd9e0bc0be1988819444b5cc73444014b7ec7c769df23"
+        },
+        {
+          "file_name": "safe_respovul_idx_3617.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3617.c",
+          "upstream_member": "reposvul_test.json[13].code",
+          "sha256": "7c8d19cf09bee49b14ae004d96f8a61603ea683f279e8b845eab3e23ee350b5a",
+          "reference_row_indices": [
+            13
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "17fa26982f9361330f95e87aa3129eac4ba14c7e7684e8d24ad45caa03f7dd34"
+        },
+        {
+          "file_name": "safe_respovul_idx_11326.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_11326.c",
+          "upstream_member": "reposvul_test.json[14].code",
+          "sha256": "1c295c963a081abc6dcc4d8227a5fac9e34a9a9ba6c24a986416723dc75d5dd0",
+          "reference_row_indices": [
+            14
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "56da071a40e090be32eb34cd9939af453235406c3edcc98dc7c0a4040ae36c77"
+        },
+        {
+          "file_name": "safe_respovul_idx_792.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_792.c",
+          "upstream_member": "reposvul_test.json[15].code",
+          "sha256": "55297398524838734f5cbf55f5fb26b53c91c2cae416659f0c6f91b0221624c3",
+          "reference_row_indices": [
+            15
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "ecca224dfb8c8f740bab564b67f5937c689c769247fee9114b10ea7fd20e2d99"
+        },
+        {
+          "file_name": "safe_respovul_idx_7847.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_7847.c",
+          "upstream_member": "reposvul_test.json[16].code",
+          "sha256": "49540eaff971d93220b3645797a6042fe66ce9cd62f83a82a5ec86c4f4ecc8f8",
+          "reference_row_indices": [
+            16
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "6d94b309293b8989352e5dab9607be323f23fdbacd6e800b7c92c27c695eee5c"
+        },
+        {
+          "file_name": "safe_respovul_idx_2195.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2195.c",
+          "upstream_member": "reposvul_test.json[17].code",
+          "sha256": "87a210144214a3ea5b63fc241500885018819d2593787e9afa520db0a63a3b20",
+          "reference_row_indices": [
+            17
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "ed75d3cd9ff619ce804d367cc2e4ba0e3d46fc99cfd73ef5e08fe8492b108f20"
+        },
+        {
+          "file_name": "vul_respovul_idx_1524.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1524.c",
+          "upstream_member": "reposvul_test.json[18].code",
+          "sha256": "30ef84bdd27be3836bab835110a3fb008f01da1465fcea6cb934f56dc7f6eb0e",
+          "reference_row_indices": [
+            18
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "bc9a7f329fbdcedbfc5cc6a19c18d37488153b6c78b0239432a87c3f468824e0"
+        },
+        {
+          "file_name": "safe_respovul_idx_2893.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2893.c",
+          "upstream_member": "reposvul_test.json[19].code",
+          "sha256": "aff73d73d42d89dd50182813e78ae1807af181102c2017f05aaf3ad08c9662db",
+          "reference_row_indices": [
+            19
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "b75d6e4b15d36ceee97fca783d05adc8cc8f628a0a27b65d57784bf37181f15f"
+        },
+        {
+          "file_name": "vul_respovul_idx_2835.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2835.c",
+          "upstream_member": "reposvul_test.json[20].code",
+          "sha256": "14b49bd291a73f283139a6ce80d1539c1fbf5482d42b7205e50250eab08c11d9",
+          "reference_row_indices": [
+            20
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "2aefcb3d6a7e74fbdd738559761607f5a16e66c977c389fefcabbcf7e996fba9"
+        },
+        {
+          "file_name": "vul_respovul_idx_638.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_638.c",
+          "upstream_member": "reposvul_test.json[21].code",
+          "sha256": "419be6d7dd7c0afefe9c186d50d8e7419c9d1b4b0687e3a86dffbade40b84ba7",
+          "reference_row_indices": [
+            21
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "0b827d1232ce88f36fdb3ff78eca958fb17169ec75f3ec8dc715c74ef86fb514"
+        },
+        {
+          "file_name": "safe_respovul_idx_1524.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1524.c",
+          "upstream_member": "reposvul_test.json[22].code",
+          "sha256": "5014dc18c26c9134c51806b77a5125e2ccdee8a063828e880c42f89a95e8a03d",
+          "reference_row_indices": [
+            22
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "8bfd57c986a152558c5982f7702970096c735201e4e1ddca07cccc79671c5241"
+        },
+        {
+          "file_name": "vul_respovul_idx_3524.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_3524.c",
+          "upstream_member": "reposvul_test.json[23].code",
+          "sha256": "823a055f1b70e2ee8ace9ffcae6b299b1f66da9b41dc729b9db1a271b9ed8f00",
+          "reference_row_indices": [
+            23
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "5f38822b29c5801e57176729154c55c24967fbde25471babf292f100b5bb8aff"
+        },
+        {
+          "file_name": "vul_respovul_idx_5715.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_5715.c",
+          "upstream_member": "reposvul_test.json[24].code",
+          "sha256": "c4355e344bb2aa8d18bb650c88ac59eebaa429b6569f9229caee8e4a0ab73034",
+          "reference_row_indices": [
+            24
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "6f8957a4e27a07af6dd822578740e08f9848c6a323f9e57f06abdfa518e19a4c"
+        },
+        {
+          "file_name": "safe_respovul_idx_703.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_703.c",
+          "upstream_member": "reposvul_test.json[25].code",
+          "sha256": "7e1c88c1764f4991fa17adbda13873fcdd2fda8e2665580fdfd24a542b82317e",
+          "reference_row_indices": [
+            25
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "b0fef0b14b55a6006db96fcc1b6bd38a16ce371d08afbd9c948ad555f626a858"
+        },
+        {
+          "file_name": "safe_respovul_idx_4247.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4247.c",
+          "upstream_member": "reposvul_test.json[26].code",
+          "sha256": "6dc630b47e8670692ae50e922c9cf7686c9c9bd760547c06063a4f644456a13a",
+          "reference_row_indices": [
+            26
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "b9c33137871e298aa90371d9e5d6dfab64faf978f0a296bae35e0ac2271bf85e"
+        },
+        {
+          "file_name": "vul_respovul_idx_4849.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_4849.c",
+          "upstream_member": "reposvul_test.json[27].code",
+          "sha256": "d75c637a44c34340e15b6735cc564fc1c82af888ec708792f9aa4faedf7d2164",
+          "reference_row_indices": [
+            27
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "59799898a45625e07d5e9f56394161eaa7f66334b2f09ebe989edcc7ae072ff5"
+        },
+        {
+          "file_name": "safe_respovul_idx_2245.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2245.c",
+          "upstream_member": "reposvul_test.json[28].code",
+          "sha256": "9b2a6576af2837dbb87944a6574baa73760e3e9377f91aa5c327d3bb6e4f43ac",
+          "reference_row_indices": [
+            28
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "a47ff44a3b399f6d4c7722b25a31c6047a1b3c33634eccd322961e97f1110522"
+        },
+        {
+          "file_name": "safe_respovul_idx_4609.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4609.c",
+          "upstream_member": "reposvul_test.json[29].code",
+          "sha256": "e07534115d7a4c0e51d637a33298ddca39b00a3b415025428c67dc415b7ffcd4",
+          "reference_row_indices": [
+            29
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "2eb17c4fa38b75e48c34da344f3884818de5af6003224c9df44331d7d2d79e4f"
+        },
+        {
+          "file_name": "vul_respovul_idx_11329.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_11329.c",
+          "upstream_member": "reposvul_test.json[30].code",
+          "sha256": "885196a0635d54c7ee027a47457ecae4cdc529f8992b07a283a1ddc201f94f85",
+          "reference_row_indices": [
+            30
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "3260eb73868c98c1d56f7cc5535c4e1d23a5765336e4c1d4526a74d517301588"
+        },
+        {
+          "file_name": "vul_respovul_idx_2564.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2564.c",
+          "upstream_member": "reposvul_test.json[31].code",
+          "sha256": "3aef2aaa7129f418e9a17ff3adaff1a4c72694eaaa12fb141165787ee6deb225",
+          "reference_row_indices": [
+            31
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "0833d807e2404a9e22e31da5b115302c7514e607935c332d8a8d44f3ceb6499b"
+        },
+        {
+          "file_name": "vul_respovul_idx_2567.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2567.c",
+          "upstream_member": "reposvul_test.json[32].code",
+          "sha256": "1f4e256fef97769b031d6dfe3e654afaaba0a08bb0cdba448b2963dbae058260",
+          "reference_row_indices": [
+            32
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "fef128553be8226d22daab9ca6bd74436d8c00407cc79d12d64aaf9faf8d52bf"
+        },
+        {
+          "file_name": "safe_respovul_idx_1554.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1554.c",
+          "upstream_member": "reposvul_test.json[33].code",
+          "sha256": "0bb7ff3c59f2f9236ac0825dbb9cd8f16b2ee3bc48ae0e7ac355900bd81da209",
+          "reference_row_indices": [
+            33
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "fbffeef6b4ddd48b3e907940a68c7b27aec60525260ce1d6ebd5f9fa2ec4862b"
+        },
+        {
+          "file_name": "safe_respovul_idx_9670.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_9670.c",
+          "upstream_member": "reposvul_test.json[34].code",
+          "sha256": "b46d3934111e94b92047cccc6315308834acf988cb7c31281502529784786551",
+          "reference_row_indices": [
+            34
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "b0016794604dc1448b94549c17bb007fc3e569945ad134197d634293131190b2"
+        },
+        {
+          "file_name": "safe_respovul_idx_6029.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_6029.c",
+          "upstream_member": "reposvul_test.json[35].code",
+          "sha256": "c7491bff0df8b375c0392b784c9bcfe338aefe67590c97a0ddfb63c15f29cd4d",
+          "reference_row_indices": [
+            35
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "e80fae8a50c6c5f58a9ea7e2a5891e60811875362f0aa0006b8c054b3e49493d"
+        },
+        {
+          "file_name": "safe_respovul_idx_2670.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2670.c",
+          "upstream_member": "reposvul_test.json[36].code",
+          "sha256": "830e23d6882ad37f3c4ab6006494ac5f0d0d2597c866967c32d29ef0e23a8035",
+          "reference_row_indices": [
+            36
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "deb0ce8380839dbac7b534720331015fca6ec3b564333ae9345fd5a8d5c699a2"
+        },
+        {
+          "file_name": "safe_respovul_idx_2676.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2676.c",
+          "upstream_member": "reposvul_test.json[37].code",
+          "sha256": "a523d96eee5a73dca5cb1c4c75ebdf465cb9519c83cbf5a5ea40b94ed1b3d86c",
+          "reference_row_indices": [
+            37
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "d61cf9229d79493a4bbc86c02c7955b50d365bf3e67b9c429d4b212a6718ef11"
+        },
+        {
+          "file_name": "safe_respovul_idx_1445.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1445.c",
+          "upstream_member": "reposvul_test.json[38].code",
+          "sha256": "ccd098893e324b496ba65f4e43adb6306b6ba6844d166135d88e618491ed5d87",
+          "reference_row_indices": [
+            38
+          ],
+          "label": 0,
+          "label_conflict": true,
+          "embedded_original_sha256": "0a01d51d2561bdac59299dad937904ed0a2ab0c862448696221360c114a0956e"
+        },
+        {
+          "file_name": "vul_respovul_idx_1485.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1485.c",
+          "upstream_member": "reposvul_test.json[39].code",
+          "sha256": "5d6c86bfd9b4136fc244ead9889c65ef7ebdc1ccf844bb1080f714d6cb89fd1b",
+          "reference_row_indices": [
+            39
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "64927102ba06bfef11f994fb0dfa7505b31745e988cd305b295a07fb93475681"
+        },
+        {
+          "file_name": "safe_respovul_idx_6060.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_6060.c",
+          "upstream_member": "reposvul_test.json[40].code",
+          "sha256": "c9ecc6c7507ee2a796e6a9e285248a4e63523ad3d5424196747339876e34a2f0",
+          "reference_row_indices": [
+            40
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "12c98ce203df10b973e83487e9dac3ea946c2108d1ea8e0ad6c6532c93e36ca3"
+        },
+        {
+          "file_name": "safe_respovul_idx_9618.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_9618.c",
+          "upstream_member": "reposvul_test.json[41].code",
+          "sha256": "8ed8f65650111d1cf2c6b4a4cac2980a352cd3db957baeceb9e3bf6ef11f560d",
+          "reference_row_indices": [
+            41
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "9c3529c010adf5e6f769c42cbc2d23b3e2e626ffbbc95f2433ac64191d3a7cab"
+        },
+        {
+          "file_name": "safe_respovul_idx_4643.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4643.c",
+          "upstream_member": "reposvul_test.json[42].code",
+          "sha256": "10be918fd5c799732f8f25cdfc0ecb9e66442378bb2da565e20555ac20a765ee",
+          "reference_row_indices": [
+            42
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "066661ef64a405862a66ff8617935baf0ece959f9338f573f6f96ee518de7dbc"
+        },
+        {
+          "file_name": "vul_respovul_idx_914.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_914.c",
+          "upstream_member": "reposvul_test.json[43].code",
+          "sha256": "2fdb54a3663a90c75a1a2ffd21458e8d82642dae3fc024f45732cdb2e1fb800b",
+          "reference_row_indices": [
+            43
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "452bf5e96b1894bddbf1c2a7072c2c50ba2b7ae36cfa059dc6799113cb994d05"
+        },
+        {
+          "file_name": "vul_respovul_idx_6047.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_6047.c",
+          "upstream_member": "reposvul_test.json[44].code",
+          "sha256": "807899d05dbfd3d10ca90727567937345e95df7b92fb9bc4b339e6b9d2b0c064",
+          "reference_row_indices": [
+            44
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "978b7c1b8c3d92e5ce9f187996a34f73685d87d3133bd7087e41126b010e9d44"
+        },
+        {
+          "file_name": "safe_respovul_idx_7149.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_7149.c",
+          "upstream_member": "reposvul_test.json[45].code",
+          "sha256": "079e16a4ec481ff1a0c9bdecfa2e9035715f8882736831e7d75f8a258e976506",
+          "reference_row_indices": [
+            45
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "c5a4070123160fbf439527541ca4e51f811a5960b1321f7255b716f44fbfa4ed"
+        },
+        {
+          "file_name": "vul_respovul_idx_7365.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7365.c",
+          "upstream_member": "reposvul_test.json[46].code",
+          "sha256": "6b6fe9ffc2c749227443e9ed2afc196d6c781ea7e2c1da5036e94198ac68defe",
+          "reference_row_indices": [
+            46
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "1187b1afd47940af0a2a0fd675a81b04dccde4e074138429a961da1fe0bd3585"
+        },
+        {
+          "file_name": "safe_respovul_idx_919.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_919.c",
+          "upstream_member": "reposvul_test.json[47].code",
+          "sha256": "884c9206714455ffc16f14b6521f0d292292cdc0327fcc9618f4f6b4868d2a75",
+          "reference_row_indices": [
+            47
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "9d31152d6d682725a87b04861e4992d14dd57e7392f72cf59c836b73ccec59f1"
+        },
+        {
+          "file_name": "safe_respovul_idx_4291.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4291.c",
+          "upstream_member": "reposvul_test.json[48].code",
+          "sha256": "b44c6b4ddbc423dcbba125feeb0974cbb34509f6fbab426daf2826b0978afcaf",
+          "reference_row_indices": [
+            48
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "3cd8fb9725c23de4163566c1e4d00d6fa7ebddc7e5bd6ae472fca3088c055111"
+        },
+        {
+          "file_name": "vul_respovul_idx_9405.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_9405.c",
+          "upstream_member": "reposvul_test.json[49].code",
+          "sha256": "4055cb06c4865acdcf33bb9f8afefc212622384dbe8395c6d629a6102d84045a",
+          "reference_row_indices": [
+            49
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "af4216f4d87f50a362995254ffb5bfb232932d894f1fffa7aa4dd37564e9d608"
+        },
+        {
+          "file_name": "safe_respovul_idx_2145.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2145.c",
+          "upstream_member": "reposvul_test.json[50].code",
+          "sha256": "df6ed29a5c2499ac2cb375ad156b489cb5b22605d84d586dc7539477b01b89d3",
+          "reference_row_indices": [
+            50
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "3ee69898d9adac7b217234e46bdb16580e7fb701bcc91438d352e948cd4fa3e3"
+        },
+        {
+          "file_name": "vul_respovul_idx_2681.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2681.c",
+          "upstream_member": "reposvul_test.json[51].code",
+          "sha256": "ecc481b369680e6692760312c0c231eace66ddebc148d6041d7ebd608e899bdc",
+          "reference_row_indices": [
+            51
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "9209d796aac7850b5ee3d30107ee30f16128173c2efc7c5f346d0709713c6119"
+        },
+        {
+          "file_name": "vul_respovul_idx_10828.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_10828.c",
+          "upstream_member": "reposvul_test.json[52].code",
+          "sha256": "c5a13e6661704f0471aa79cec5bd5e7dc666cc27ef458030cec5d506bffba35a",
+          "reference_row_indices": [
+            52
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "31faea236d72e74b31e8d1c216a87827fc3c7dbd949994fab440973d6f324aca"
+        },
+        {
+          "file_name": "safe_respovul_idx_6043.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_6043.c",
+          "upstream_member": "reposvul_test.json[53].code",
+          "sha256": "0a3f37d170f97472e5525b133db58a608e39b744b5da57df6853ab09214cedc4",
+          "reference_row_indices": [
+            53
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "4c241041e650a1c06580a18bac55fa5b6d4c6a60d789d069d5c7b64c15f36faf"
+        },
+        {
+          "file_name": "safe_respovul_idx_3614.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3614.c",
+          "upstream_member": "reposvul_test.json[54].code",
+          "sha256": "794f5dac246a7fd4d04dbccd97d9a88eba67e227b1a036b28d70c97e5ddab610",
+          "reference_row_indices": [
+            54
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "bf4c2828c4922f716700cb7d0f4f9af6e406b8852e613461dd0c4e7e50299f4c"
+        },
+        {
+          "file_name": "safe_respovul_idx_1446.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1446.c",
+          "upstream_member": "reposvul_test.json[55].code",
+          "sha256": "ccd098893e324b496ba65f4e43adb6306b6ba6844d166135d88e618491ed5d87",
+          "reference_row_indices": [
+            55
+          ],
+          "label": 0,
+          "label_conflict": true,
+          "embedded_original_sha256": "0a01d51d2561bdac59299dad937904ed0a2ab0c862448696221360c114a0956e"
+        },
+        {
+          "file_name": "safe_respovul_idx_1485.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1485.c",
+          "upstream_member": "reposvul_test.json[56].code",
+          "sha256": "b74961b4fb1b63c7f0a6f1849bb6688029633028313fa722f453193cc91996b9",
+          "reference_row_indices": [
+            56
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "f7ea4f25e4b8d725610e2c8135df708f66dade46b51dbb18e076dbe62220035b"
+        },
+        {
+          "file_name": "vul_respovul_idx_739.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_739.c",
+          "upstream_member": "reposvul_test.json[57].code",
+          "sha256": "a469609a4afb4a307cc076b276d35fcfdbc9e0761c798f886fa33de61648a0c8",
+          "reference_row_indices": [
+            57
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "2d8349a97b4f307c2721b22897ac23a69b4c8bc01a80636d105891b8bf440d6d"
+        },
+        {
+          "file_name": "vul_respovul_idx_7847.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7847.c",
+          "upstream_member": "reposvul_test.json[58].code",
+          "sha256": "374a2457ffff8ff184aab85ea8891dd2ae29f85e6bc5f389579fb3dc0102e476",
+          "reference_row_indices": [
+            58
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "ec6ebef185dda7f8dfb4383146fe6b3f2ec2a8366d6c80ee1d7379e0f5061c7c"
+        },
+        {
+          "file_name": "vul_respovul_idx_864.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_864.c",
+          "upstream_member": "reposvul_test.json[59].code",
+          "sha256": "656d311e21af281903cb2f71dba97fd92a3d19ea90eb76a2583218c0edfea1a2",
+          "reference_row_indices": [
+            59
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "71d9a7496cd38c676e132f6f9d1aa7fde94133e814d08d7ea15d6ed0dbc447a4"
+        },
+        {
+          "file_name": "vul_respovul_idx_12157.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_12157.c",
+          "upstream_member": "reposvul_test.json[60].code",
+          "sha256": "07e2be511a324c360655a6992920cccb5099b121c9a7f883ad8db4987885d6ac",
+          "reference_row_indices": [
+            60
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "5ddecb9e2bad56eebc5ca0fd678ec5357e66180d5d6cd9540d36ccd46c4ed0a2"
+        },
+        {
+          "file_name": "vul_respovul_idx_4498.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_4498.c",
+          "upstream_member": "reposvul_test.json[61].code",
+          "sha256": "3f17ae46b2d931baa114ac6f4a1be12cf8a710a57d0fe4982076849a81285a54",
+          "reference_row_indices": [
+            61
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "8fa16f98a9c561bf4a6dd770f8ba3a359a4288c9b8eb17ad1ee65434713712f3"
+        },
+        {
+          "file_name": "safe_respovul_idx_3037.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3037.c",
+          "upstream_member": "reposvul_test.json[62].code",
+          "sha256": "024f2d4c5d1fcc56c35bc48e38d4292741a560ad9ddeecf42c4ec11ba457a2b9",
+          "reference_row_indices": [
+            62
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "13431aef9b0a3ab83a85eb92fb8e60451873a5759ca77bf73b8dfbc219fa5524"
+        },
+        {
+          "file_name": "vul_respovul_idx_6029.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_6029.c",
+          "upstream_member": "reposvul_test.json[63].code",
+          "sha256": "23f7adfaa7fa3791bb067f3183fccba6172e55f5ba34efab6e185d12998f33a0",
+          "reference_row_indices": [
+            63
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "f83bf1c158f9ea693b56a3a5e085c21392cdc245e9d70e4585f72e7deafe7d11"
+        },
+        {
+          "file_name": "safe_respovul_idx_3772.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3772.c",
+          "upstream_member": "reposvul_test.json[64].code",
+          "sha256": "3a7ffc434a695e9163b0372d6664c1d5e03bc8d31cf2208aacb74bade9f61001",
+          "reference_row_indices": [
+            64
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "66fb90f145cd7ffc290db78a33c5ce8568d962f1ceb59b94ef5155b18cbcc75d"
+        },
+        {
+          "file_name": "safe_respovul_idx_4577.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_4577.c",
+          "upstream_member": "reposvul_test.json[65].code",
+          "sha256": "af0ebf6715bb91c64381c636e2a4331fc158256a15152a6af085f25448083439",
+          "reference_row_indices": [
+            65
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "896d4acfdc7418fbb5f7efc0aa578372f8c1016a86dcda455c018f2ba20f98c8"
+        },
+        {
+          "file_name": "vul_respovul_idx_979.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_979.c",
+          "upstream_member": "reposvul_test.json[66].code",
+          "sha256": "c2435a83087f7319f94b1947b4450d1bc574485b6ef907906b580286ae83a525",
+          "reference_row_indices": [
+            66
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "f9bac1a3ce6e24f36b9bad2e797a4e3b80c78512987b5c9ea17eb2425b8747ec"
+        },
+        {
+          "file_name": "vul_respovul_idx_2565.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2565.c",
+          "upstream_member": "reposvul_test.json[67].code",
+          "sha256": "6f3df5500cc75c645fce578c78d5491c11ddd84089b04018442b7bcd4b2e4e7a",
+          "reference_row_indices": [
+            67
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "a9b3f117381b6829433471b77cf2dcf45888e46f4f1db078143b7c67538dcaea"
+        },
+        {
+          "file_name": "safe_respovul_idx_701.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_701.c",
+          "upstream_member": "reposvul_test.json[68].code",
+          "sha256": "cc4bfd6b3e95f13d141fb10f9f6c2462de9f6228a8fbfe99904b9259ae637178",
+          "reference_row_indices": [
+            68
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "70d2fed27341504f43d5599c3dbdf14bdd9ba759942b03d1fb9fa26804214e86"
+        },
+        {
+          "file_name": "vul_respovul_idx_7361.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7361.c",
+          "upstream_member": "reposvul_test.json[69].code",
+          "sha256": "899eb60923ae1d72664929355af9da554afda587da53ed3a53b8e766366180b0",
+          "reference_row_indices": [
+            69
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "6a8aef9b74ec249543fc68c5d278b6dac379437bdf6ea32e86912d486382df5a"
+        },
+        {
+          "file_name": "vul_respovul_idx_2974.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2974.c",
+          "upstream_member": "reposvul_test.json[70].code",
+          "sha256": "08d504018c2352b342959e42b6ac7834732b8a3b74df203cf8ad59a9be1341c4",
+          "reference_row_indices": [
+            70
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "8b83b926b3a98f9cc1301099a02018e97a276df13db3a4d095f71e4da7452bef"
+        },
+        {
+          "file_name": "vul_respovul_idx_3419.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_3419.c",
+          "upstream_member": "reposvul_test.json[71].code",
+          "sha256": "7f706a1979cf6607ed478730a796a82851a38dd3a443bec5853f8bc896c3b559",
+          "reference_row_indices": [
+            71
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "e33cf35b4a2ad510ba552233cb843059fe8089f5e231d3dc3f3e289e18036cc9"
+        },
+        {
+          "file_name": "vul_respovul_idx_1720.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1720.c",
+          "upstream_member": "reposvul_test.json[72].code",
+          "sha256": "7bb8e5f470441e051d9ff53cd53a736e8d2dfda7b01d363da8a0a4c67e723d62",
+          "reference_row_indices": [
+            72
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "91a64c2eea0e313c7fc0dda4c1999153ff90615943f73feca452a0bc87d5f780"
+        },
+        {
+          "file_name": "safe_respovul_idx_5396.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_5396.c",
+          "upstream_member": "reposvul_test.json[73].code",
+          "sha256": "4bff73d5e1904ad9570161909e67edcef2e36d56e5fc9d663352367429e60954",
+          "reference_row_indices": [
+            73
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "7090711614aa105ee36dcda7cefc54aaa9e33c75b8fab6a03ea7ee4192e628d5"
+        },
+        {
+          "file_name": "vul_respovul_idx_2700.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2700.c",
+          "upstream_member": "reposvul_test.json[74].code",
+          "sha256": "aac5a79b18a76e7d8538690722726faa890c40931f45cd0ae0a807b6cddbf536",
+          "reference_row_indices": [
+            74
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "28a6725acb9300ecc7262426c7971e895c8d511e048bed5670f736b11cd44bc5"
+        },
+        {
+          "file_name": "safe_respovul_idx_3613.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3613.c",
+          "upstream_member": "reposvul_test.json[75].code",
+          "sha256": "794f5dac246a7fd4d04dbccd97d9a88eba67e227b1a036b28d70c97e5ddab610",
+          "reference_row_indices": [
+            75
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "bf4c2828c4922f716700cb7d0f4f9af6e406b8852e613461dd0c4e7e50299f4c"
+        },
+        {
+          "file_name": "safe_respovul_idx_8224.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_8224.c",
+          "upstream_member": "reposvul_test.json[76].code",
+          "sha256": "e842a7129639d3cc42ed999c4c9a37f832c1c7c6c82fe8affd3cdbf10cd24a36",
+          "reference_row_indices": [
+            76
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "3298da0ce452b4faa946871fcd15d29c0940a9fdd4b4ba671f5ed7aa6132e2ae"
+        },
+        {
+          "file_name": "vul_respovul_idx_2570.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2570.c",
+          "upstream_member": "reposvul_test.json[77].code",
+          "sha256": "d5cf2c6c986e3e9172a65eb1394d5760be2ac02f96311e68a54cd458efcfa8f8",
+          "reference_row_indices": [
+            77
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "7ea3d2a1fd9617ff8bfc9cb452c9ab75f594f9c3e9f96a6bb2995b719269abe6"
+        },
+        {
+          "file_name": "vul_respovul_idx_481.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_481.c",
+          "upstream_member": "reposvul_test.json[78].code",
+          "sha256": "7563d2e150b42300b3f802ccb382555c392a2a591d689e5a0fc9f0755227c868",
+          "reference_row_indices": [
+            78
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "a96e89247c4b672e498c28953c109506734b6bb634d5dd364accd39d279fb3bf"
+        },
+        {
+          "file_name": "vul_respovul_idx_7239.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7239.c",
+          "upstream_member": "reposvul_test.json[79].code",
+          "sha256": "a280ed8c4af79696384c84de25f5447ee1cf8e09c259c20d035eb424971be365",
+          "reference_row_indices": [
+            79
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "7d1ece798498c2051b854866db7a9b1715d167798aa52387a061effa00b529e5"
+        },
+        {
+          "file_name": "vul_respovul_idx_11561.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_11561.c",
+          "upstream_member": "reposvul_test.json[80].code",
+          "sha256": "ecc8a76a0cf6ff9edb530e30f2ef169252934ddda661807fbccef0a5b378f6e9",
+          "reference_row_indices": [
+            80
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "8d773f83be419c56411be675e26181ffc997642f62b2bef5dd6c230e38e63bea"
+        },
+        {
+          "file_name": "safe_respovul_idx_2077.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2077.c",
+          "upstream_member": "reposvul_test.json[81].code",
+          "sha256": "ae6fa36828933d882c614876cc6b590414bfe1b0f35a8ab3b48e372df2c64aa4",
+          "reference_row_indices": [
+            81
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "b25a948e6b7adeada0b8e53552d08e21f951ea290fb75dded0adf2e7ed4ed1da"
+        },
+        {
+          "file_name": "safe_respovul_idx_2567.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2567.c",
+          "upstream_member": "reposvul_test.json[82].code",
+          "sha256": "21cc7c0f0b589b13d4d5b7c419972253feadeeb81995f126e3e2750ffd73b979",
+          "reference_row_indices": [
+            82
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "1ebc8c45be9b7eaf232c8662055d6c36543b9584c3fecf184f56fa1dedc933e1"
+        },
+        {
+          "file_name": "safe_respovul_idx_12458.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_12458.c",
+          "upstream_member": "reposvul_test.json[83].code",
+          "sha256": "976a02bc2ce6a3cc5ae96b4cd39efd7b36756f2d51b4a5bd771fc28af187a1a0",
+          "reference_row_indices": [
+            83
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "ccb298d85f8b333d0b6c176b00ec9ae6a32a13df4053c4d600a09fc5498682ca"
+        },
+        {
+          "file_name": "vul_respovul_idx_485.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_485.c",
+          "upstream_member": "reposvul_test.json[84].code",
+          "sha256": "2df8a54eb54e27f95e61b3896c02ae5e2cecaddfb7e929ef9d0e8c6dad2b22f3",
+          "reference_row_indices": [
+            84
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "56915f738f161534211abe7cbde747f2c55bd60681709628c2b565b6a92e9b01"
+        },
+        {
+          "file_name": "vul_respovul_idx_1263.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1263.c",
+          "upstream_member": "reposvul_test.json[85].code",
+          "sha256": "aa5d603aca6c79494cb694059339dd21e6cfbca52ffa0c07f75ede24077a5b18",
+          "reference_row_indices": [
+            85
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "63525772dbfec7143ca6382740f6e97a6c5f9d99850328eb46ba084a645d48e2"
+        },
+        {
+          "file_name": "vul_respovul_idx_1559.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1559.c",
+          "upstream_member": "reposvul_test.json[86].code",
+          "sha256": "357e5002e3ae9e213f247ab53b011e4d00a80a7b61a3b254d2c2e51cb7bd2f6c",
+          "reference_row_indices": [
+            86
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "b9514cd6ae2fb5c3edf7b87f882b10ab30a4d3d5dc47e8bc7dc104b8b5196887"
+        },
+        {
+          "file_name": "vul_respovul_idx_7306.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_7306.c",
+          "upstream_member": "reposvul_test.json[87].code",
+          "sha256": "5ebb042469c6c16cf636fb149f4002801ec125b8636cd3dc6618b8ac8a1289d0",
+          "reference_row_indices": [
+            87
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "0d658faa1cef27b2b3718fd5066b747b4e7260babfa04d2d4da08c9618cb9973"
+        },
+        {
+          "file_name": "vul_respovul_idx_1777.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1777.c",
+          "upstream_member": "reposvul_test.json[88].code",
+          "sha256": "8708dde9168effeb085c246d17a82ed2662b908d4d30897311642a5319acb243",
+          "reference_row_indices": [
+            88
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "963716b2e5a5e56618c6199790feb04a5d99b2ef405799df8d1d7e77b6b58eda"
+        },
+        {
+          "file_name": "safe_respovul_idx_1287.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1287.c",
+          "upstream_member": "reposvul_test.json[89].code",
+          "sha256": "4abdd3ba6d91c9d205ae2696e140c531e60b0796a64b833f5fc21ba7f9c26a03",
+          "reference_row_indices": [
+            89
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "83337343e1f4741989ed98fb2dbaadebda97def837ca38b4647d456069a2336d"
+        },
+        {
+          "file_name": "vul_respovul_idx_4695.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_4695.c",
+          "upstream_member": "reposvul_test.json[90].code",
+          "sha256": "4f9b8eb20b7a55a5191b14a37867f760dc5d7dadde27c08870930f2a788d3754",
+          "reference_row_indices": [
+            90
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "de4bc064adcb2535a073c6b63bff7fc44f651d8c978482810df3e2461d38de2f"
+        },
+        {
+          "file_name": "safe_respovul_idx_1164.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1164.c",
+          "upstream_member": "reposvul_test.json[91].code",
+          "sha256": "b8f7a361aee30efab1b83ec595923af424a3293f198efc72b7fbcf7b0f8e9b43",
+          "reference_row_indices": [
+            91
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "09b74f36a9995e86497379501c4a00e1f7b4a1d394d6cf8dbda91666733fc452"
+        },
+        {
+          "file_name": "vul_respovul_idx_2863.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2863.c",
+          "upstream_member": "reposvul_test.json[92].code",
+          "sha256": "e02cce5c9a79e42e724bcfc86856457246548cde483c54b0f102bbb4ac963cf1",
+          "reference_row_indices": [
+            92
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "4c50ae7d5b987cbd75611781f3a4db6a4d5bc58315f4dd0c186628040df07533"
+        },
+        {
+          "file_name": "safe_respovul_idx_5319.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_5319.c",
+          "upstream_member": "reposvul_test.json[93].code",
+          "sha256": "b1fb8ef31750aeab1d134f034037653306229c528546efe3552ec9622aa7b359",
+          "reference_row_indices": [
+            93
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "a9c85492dbdec7a5833a3f675c7ba845ad060dd0db35b9fd491dbb5bd7e0a2b4"
+        },
+        {
+          "file_name": "vul_respovul_idx_10715.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_10715.c",
+          "upstream_member": "reposvul_test.json[94].code",
+          "sha256": "4202dd1961d540179a6be6c90bea87f8af26171e695a2ebf88797410d1f7a67f",
+          "reference_row_indices": [
+            94
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "8db4bc5f6c3abe4562e99a4a387ca54c64ae2c6112c802689f52d6b3dfa32148"
+        },
+        {
+          "file_name": "safe_respovul_idx_914.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_914.c",
+          "upstream_member": "reposvul_test.json[95].code",
+          "sha256": "7b82a9179e735d210eb8e0f9b51ae26651f9ce92c5ea38fd12ab44f1d68be753",
+          "reference_row_indices": [
+            95
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "4f303b141fa8154132e0d053fba5decba109eea7b28b3136de9a25164ce82540"
+        },
+        {
+          "file_name": "safe_respovul_idx_10715.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_10715.c",
+          "upstream_member": "reposvul_test.json[96].code",
+          "sha256": "78b28981e1d2abaea93d12c6bcb5e16da924af3a6d35b14f7fc925feba2ff31e",
+          "reference_row_indices": [
+            96
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "14cc8de8b4fdd0f51173e7d2e209230e0327d840ad8d6a3753f51a04a90fb7f9"
+        },
+        {
+          "file_name": "vul_respovul_idx_3638.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_3638.c",
+          "upstream_member": "reposvul_test.json[97].code",
+          "sha256": "201bb6f5e374f4855c81d3498d5430e6f162d7375719bcaa17564a4eeed4ae51",
+          "reference_row_indices": [
+            97
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "1efe2fdfbbf7e93d72d2d45e51f47d2fc074ca794f2757af122f20300b9c4ee1"
+        },
+        {
+          "file_name": "safe_respovul_idx_2266.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_2266.c",
+          "upstream_member": "reposvul_test.json[98].code",
+          "sha256": "8ba8d6d7bc31a8180efb3817ff2145c4e146dd134aba9a12c6431fbed3fe2b92",
+          "reference_row_indices": [
+            98
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "ddb5f82ba8a41e5f8a3bd4427e1642d24d5d9665843d3eea6b9765ae5790a73c"
+        },
+        {
+          "file_name": "safe_respovul_idx_7601.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_7601.c",
+          "upstream_member": "reposvul_test.json[99].code",
+          "sha256": "92a8abbf2bb913bfa490b2a8e9f73f0093fb8c3271ac4cf5246c1944fedd6c65",
+          "reference_row_indices": [
+            99
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "2abface01a5b00eeb1ea9c097968c894f06857dc51cc492613b497792593b865"
+        },
+        {
+          "file_name": "safe_respovul_idx_9449.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_9449.c",
+          "upstream_member": "reposvul_test.json[100].code",
+          "sha256": "7141892adcc7c95ae289f0ca2b855c7ccc16d8b158b4e5589753f1b07cbaf255",
+          "reference_row_indices": [
+            100
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "2ea3df20f74f415a99f01d4ffd5ef44a5dea3047860009a35cc0ebe09e13f3e4"
+        },
+        {
+          "file_name": "safe_respovul_idx_9095.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_9095.c",
+          "upstream_member": "reposvul_test.json[101].code",
+          "sha256": "f0e9df43852043bc7b1f32629952c53284313e69394198f488731800de4b5677",
+          "reference_row_indices": [
+            101
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "587543640c1f86e60f1cdb4b370a4d2cb26c084b61b7ab5bfc03ccf38824f326"
+        },
+        {
+          "file_name": "vul_respovul_idx_2568.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2568.c",
+          "upstream_member": "reposvul_test.json[102].code",
+          "sha256": "6b28b5a1fa528e2c8b4525298f250d1e977592cf4e709b11810d2300f16007f5",
+          "reference_row_indices": [
+            102
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "e6e4aeede49d3cba1f333ab128820b3caa7eb233827475d62d4c49a57d5dd199"
+        },
+        {
+          "file_name": "safe_respovul_idx_7916.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_7916.c",
+          "upstream_member": "reposvul_test.json[103].code",
+          "sha256": "bd1edfe30600df692d2fef068079dce9a9b23382c0c45b31a0bcf5dbe0a78cba",
+          "reference_row_indices": [
+            103
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "22b87061ee20066923841c0c4649f3fb4ddbc95bbce7c9b2a52749b5a15bd22e"
+        },
+        {
+          "file_name": "vul_respovul_idx_2266.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2266.c",
+          "upstream_member": "reposvul_test.json[104].code",
+          "sha256": "a51c41183bea88464af18a8ad203d5b2eb101689dd83cf49df87c3a124e98bf1",
+          "reference_row_indices": [
+            104
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "1422773878d5b58dc9a54a01d421a813472740964ba3cb9570f73ae70ba5e309"
+        },
+        {
+          "file_name": "safe_respovul_idx_1919.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1919.c",
+          "upstream_member": "reposvul_test.json[105].code",
+          "sha256": "1a95725d2b110de466709ffe0b47b1fb05dc097cf86d736179aab3ce35494e80",
+          "reference_row_indices": [
+            105
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "1c64ae71fb8e4edb13ddb01876646d4727bb2004cd14f9afaba5dc4319251f78"
+        },
+        {
+          "file_name": "vul_respovul_idx_1446.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1446.c",
+          "upstream_member": "reposvul_test.json[106].code",
+          "sha256": "ccd098893e324b496ba65f4e43adb6306b6ba6844d166135d88e618491ed5d87",
+          "reference_row_indices": [
+            106
+          ],
+          "label": 1,
+          "label_conflict": true,
+          "embedded_original_sha256": "0a01d51d2561bdac59299dad937904ed0a2ab0c862448696221360c114a0956e"
+        },
+        {
+          "file_name": "vul_respovul_idx_3644.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_3644.c",
+          "upstream_member": "reposvul_test.json[107].code",
+          "sha256": "00ae2044643b4e14bb6a551a643c69998ab4fea93117de0bfb2245350db91234",
+          "reference_row_indices": [
+            107
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "336fa82315e5f9c7abe47911d5478b7cec48b8d3b0206497065412c0e9003a7c"
+        },
+        {
+          "file_name": "safe_respovul_idx_1251.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1251.c",
+          "upstream_member": "reposvul_test.json[108].code",
+          "sha256": "3970b12c62b5e61cfd16eeda436415b3e6869c847430481d594c89eb9ec20734",
+          "reference_row_indices": [
+            108
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "ed06acbc1b5a97f33fe769d03ac18eae4fd2f2bb1bdbf0ed51489997b85849a3"
+        },
+        {
+          "file_name": "safe_respovul_idx_8105.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_8105.c",
+          "upstream_member": "reposvul_test.json[109].code",
+          "sha256": "63242fd12ca48efd3a36955da85dcd55a3d4c9b7263bfd091e7f4883be692b02",
+          "reference_row_indices": [
+            109
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "3ee49f6d4233301b43481fe4dcd7fd7a4874b2974b7c76de68ce23de86d64ed5"
+        },
+        {
+          "file_name": "safe_respovul_idx_3592.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_3592.c",
+          "upstream_member": "reposvul_test.json[110].code",
+          "sha256": "1bbabbe1a9f79e3b930e5fcb37cfc936bd997b090cc6eadb010b01a20494e578",
+          "reference_row_indices": [
+            110
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "cb478b3a14cac8b069ac0f719f87d590e65d8ed9fb09e07afe95e655ee5bf1bb"
+        },
+        {
+          "file_name": "safe_respovul_idx_7879.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_7879.c",
+          "upstream_member": "reposvul_test.json[111].code",
+          "sha256": "f0a96c1ddae698618b8e074dcf63c3dcfeabf110ec0fda365a5057ac8f6372fd",
+          "reference_row_indices": [
+            111
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "60c6be11b253b76142fc83ce3cf518d317bbcdcc650f7126ee9b2b0b0069e24a"
+        },
+        {
+          "file_name": "safe_respovul_idx_12801.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_12801.c",
+          "upstream_member": "reposvul_test.json[112].code",
+          "sha256": "f73624f9f5f419836f3cd8285af97d148e1fb771cc7b34d2dc54e28d26ccc3cf",
+          "reference_row_indices": [
+            112
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "68ac08733e2b5bc4fa839a7bfb0ca1755dcf09b683d0b363899a07f4f6f4b54c"
+        },
+        {
+          "file_name": "vul_respovul_idx_1711.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_1711.c",
+          "upstream_member": "reposvul_test.json[113].code",
+          "sha256": "75864e651304b3ab8757c8daaef0a047fcbd4146a593a5cc66c62b7621825e77",
+          "reference_row_indices": [
+            113
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "d70f514cdddd9c8ac578bbb580c030e79ca6d6fa44bd8d713d846049758304aa"
+        },
+        {
+          "file_name": "safe_respovul_idx_1152.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1152.c",
+          "upstream_member": "reposvul_test.json[114].code",
+          "sha256": "89f91a0213df9b1aa4b4d506c87022a37761337b2ffba955cec259d6d5096934",
+          "reference_row_indices": [
+            114
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "37f31314357ca803493b3f29ebe582fb288b370ccee3ec6b9524cf8e1ec20c65"
+        },
+        {
+          "file_name": "vul_respovul_idx_6603.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_6603.c",
+          "upstream_member": "reposvul_test.json[115].code",
+          "sha256": "bbd6a4a93b51301e508cd470d70057d0e99b531ae421b27084c1843f18b5cec0",
+          "reference_row_indices": [
+            115
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "d01a8ee499927f7653f7273ba2a25088820edf58c5edb2ae55daa69b0c783ff3"
+        },
+        {
+          "file_name": "safe_respovul_idx_1154.c",
+          "bundle_path": "data/test_sources/reposvul/safe_respovul_idx_1154.c",
+          "upstream_member": "reposvul_test.json[116].code",
+          "sha256": "710973f2beaa9b33776041fea1ab62217fb0e1be9e75a991677967829f5a98b4",
+          "reference_row_indices": [
+            116
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": "a953cf99e48d09c537952cb0b55a566fbd505dd8741faa61e6da236497d046cf"
+        },
+        {
+          "file_name": "vul_respovul_idx_5045.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_5045.c",
+          "upstream_member": "reposvul_test.json[117].code",
+          "sha256": "6a22dd6c114de49940103f83f5ba7f4bd86daadf0d5ce136931677c02689865e",
+          "reference_row_indices": [
+            117
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "62bbbc6477b7ed63224a70e59897d8a963590ed72d0425b1266818d6fb931949"
+        },
+        {
+          "file_name": "vul_respovul_idx_2146.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_2146.c",
+          "upstream_member": "reposvul_test.json[118].code",
+          "sha256": "b5a720f8d645be651fd0d90bb97111bfd109a201885b8165aa5c08d5725c806a",
+          "reference_row_indices": [
+            118
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "c9899aa683ad2883d5ca3943eb10a3fec3af73f05e5d534ab57c4d91d2eb2946"
+        },
+        {
+          "file_name": "vul_respovul_idx_3037.c",
+          "bundle_path": "data/test_sources/reposvul/vul_respovul_idx_3037.c",
+          "upstream_member": "reposvul_test.json[119].code",
+          "sha256": "422e8659929ccac792d7cec8a80924a460327745f873d3508ac78d101406eb69",
+          "reference_row_indices": [
+            119
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": "df38f2934b13a48c0354f7619060736d85114fcac119b69e46cb991fe65f60c8"
+        }
+      ],
+      "all_reference_slice_lines_found_in_original_source": true,
+      "source_origin": "embedded_record_code",
+      "label_conflict_sources": 3
+    },
+    "formai": {
+      "reference_file": "formai_test.json",
+      "reference_sha256": "43ae6acc6e16ae294d77438a621bd110cd27b4888fb05570ee495a9b36e6732b",
+      "prepared_test_records": 383,
+      "threshold": 0.547,
+      "full_pipeline_ready": true,
+      "mapped_test_source_programs": 96,
+      "sources": [
+        {
+          "file_name": "safe-example-158737.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158737.c",
+          "upstream_member": "safe-example-158737.c",
+          "sha256": "37b0f8c33b65f1dba7885f94040cc34129829080ef68558d5138d52489e7cdb8",
+          "reference_row_indices": [
+            0
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158620.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158620.c",
+          "upstream_member": "safe-example-158620.c",
+          "sha256": "1bc872c2d2bac4e577d30762e1c120e522afa8bbac52c1dddc53be5edd53bd0c",
+          "reference_row_indices": [
+            1
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158456.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158456.c",
+          "upstream_member": "safe-example-158456.c",
+          "sha256": "2496b3410a9f3d3db8e9b51cdd53abdb2378f0e315660067bb4765aceb070194",
+          "reference_row_indices": [
+            2,
+            3
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158431.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158431.c",
+          "upstream_member": "safe-example-158431.c",
+          "sha256": "982ecd717f69f40a8287142625d2018b0b44ed2ffa807a0dc150b52235771ee0",
+          "reference_row_indices": [
+            4,
+            5
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158331.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158331.c",
+          "upstream_member": "safe-example-158331.c",
+          "sha256": "876ffad6808f62e536f9662bea7dd4d5679e84a9fbf3911b716e33ee321fefd8",
+          "reference_row_indices": [
+            6
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158321.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158321.c",
+          "upstream_member": "safe-example-158321.c",
+          "sha256": "dd945e5a856531db5fbab05720a86003c0def54092370cd2151bb7a034bbc7bb",
+          "reference_row_indices": [
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158277.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158277.c",
+          "upstream_member": "safe-example-158277.c",
+          "sha256": "54ca51f2bf662c6a8c0d06569f8a049bb638bad340b6f96bf6be33c29e375697",
+          "reference_row_indices": [
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158195.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158195.c",
+          "upstream_member": "safe-example-158195.c",
+          "sha256": "acec763743e4592b7da6099f090b88be561d1b219bb0dd1f59b830b15d2ea743",
+          "reference_row_indices": [
+            27,
+            28,
+            29
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-158046.c",
+          "bundle_path": "data/test_sources/formai/safe-example-158046.c",
+          "upstream_member": "safe-example-158046.c",
+          "sha256": "1ee4acbf7f3ca3efd65fcc3946c2230f146ca6e61cbb7fa309a970a97d94a2d8",
+          "reference_row_indices": [
+            30,
+            31,
+            32
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157736.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157736.c",
+          "upstream_member": "safe-example-157736.c",
+          "sha256": "ddc6f7fb1ec427a51c7bce83705bba4bac77628d28cc0d0c6ffed0454676a429",
+          "reference_row_indices": [
+            33,
+            34,
+            35
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157661.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157661.c",
+          "upstream_member": "safe-example-157661.c",
+          "sha256": "c16309f1ecbb7b0ef4cb17abf349cfbe84ccd7a62d9fa728a3c08cf4f17eeea9",
+          "reference_row_indices": [
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157655.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157655.c",
+          "upstream_member": "safe-example-157655.c",
+          "sha256": "8128c5d26a98792dfca67f90a6d333c422b3f30cdb1342310728cd50ce9603d4",
+          "reference_row_indices": [
+            44
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157578.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157578.c",
+          "upstream_member": "safe-example-157578.c",
+          "sha256": "4fb5ccb79c949cee44ecdff556b4c7b95e182daba3bef0258a0964f5ee5a9515",
+          "reference_row_indices": [
+            45
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157563.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157563.c",
+          "upstream_member": "safe-example-157563.c",
+          "sha256": "2c2a5f5c7aa47e131e72a8ee3e7224d7bf9e747d9595e13e580d063e57edccc7",
+          "reference_row_indices": [
+            46,
+            47
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157557.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157557.c",
+          "upstream_member": "safe-example-157557.c",
+          "sha256": "0054ffee94ab678e0b96cbb929952cb3f71832d637a81ed71831eac60e24cc43",
+          "reference_row_indices": [
+            48,
+            49
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157400.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157400.c",
+          "upstream_member": "safe-example-157400.c",
+          "sha256": "dc5ba867aeacc25f232ca0ebe3d210e39bb85dac05d2be1f4cd8f0b403549cc4",
+          "reference_row_indices": [
+            50,
+            51,
+            52,
+            53,
+            54,
+            55
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157394.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157394.c",
+          "upstream_member": "safe-example-157394.c",
+          "sha256": "c108ede773ae600de0a9676702c0e6ff2be747e31bbd325adbd019a75fa5ce45",
+          "reference_row_indices": [
+            56
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157198.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157198.c",
+          "upstream_member": "safe-example-157198.c",
+          "sha256": "5efe44154148130f785c82f9670018319bb056577636978adc4ee0a46015018b",
+          "reference_row_indices": [
+            57,
+            58,
+            59
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157133.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157133.c",
+          "upstream_member": "safe-example-157133.c",
+          "sha256": "1297c5245474d5d13451052a4dbb58588e979256c9c4a97ad11ed4d851085a84",
+          "reference_row_indices": [
+            60,
+            61,
+            62,
+            63
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157010.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157010.c",
+          "upstream_member": "safe-example-157010.c",
+          "sha256": "77f1ddd1ff1a8b5d70449153a430083ca0f5f149a5def3e7ce54cfb97c73d6c1",
+          "reference_row_indices": [
+            64
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-157009.c",
+          "bundle_path": "data/test_sources/formai/safe-example-157009.c",
+          "upstream_member": "safe-example-157009.c",
+          "sha256": "2beb912ec539e69197b682fa64862e7cb3832d3d0b1293030e96ed9d15c47193",
+          "reference_row_indices": [
+            65
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156966.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156966.c",
+          "upstream_member": "safe-example-156966.c",
+          "sha256": "355090426ac0c38a6d78bae8be0e0e8ad9b8bc04b2393187e3247bb18387b946",
+          "reference_row_indices": [
+            66,
+            67,
+            68
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156964.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156964.c",
+          "upstream_member": "safe-example-156964.c",
+          "sha256": "604db27f807fe604d0c737603c51721817eee1169f85524e49d6ccbe154d2335",
+          "reference_row_indices": [
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156925.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156925.c",
+          "upstream_member": "safe-example-156925.c",
+          "sha256": "3ca120d86ad52a7ae130ff0b64753e89fd062d1f430aae458fd8a9dc891172f5",
+          "reference_row_indices": [
+            79,
+            80,
+            81,
+            82
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156908.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156908.c",
+          "upstream_member": "safe-example-156908.c",
+          "sha256": "4fed646ee2cb85766f72527b74361f0aa7ba5a51946a3bcfb8726512478fa8dd",
+          "reference_row_indices": [
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156545.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156545.c",
+          "upstream_member": "safe-example-156545.c",
+          "sha256": "f8a5a59ce218691ed04f8a16028790e6451c8d2d2825805e232ceefbdcf58db5",
+          "reference_row_indices": [
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156527.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156527.c",
+          "upstream_member": "safe-example-156527.c",
+          "sha256": "ecbdcf7c1d9f0a1fd62c43843ee495080a7c30936313c6e79a7f560426d6f137",
+          "reference_row_indices": [
+            103,
+            104,
+            105,
+            106,
+            107,
+            108
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156439.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156439.c",
+          "upstream_member": "safe-example-156439.c",
+          "sha256": "5ba941b301793248b59d2e5986fa016ab30a1ff915b2ec6fbec64ae2acb4f2d8",
+          "reference_row_indices": [
+            109
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156438.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156438.c",
+          "upstream_member": "safe-example-156438.c",
+          "sha256": "3d3fe0ca84ca1d6f011787736b5199b2e29d6e0fde972f07b687b9b708b3b7de",
+          "reference_row_indices": [
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156346.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156346.c",
+          "upstream_member": "safe-example-156346.c",
+          "sha256": "55175850092c72396752d764de86ea5c7ca0fa1e4ffefaba87b8b5cc0ecbd45b",
+          "reference_row_indices": [
+            120,
+            121
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156240.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156240.c",
+          "upstream_member": "safe-example-156240.c",
+          "sha256": "9169f770e6a32bf3a9d1456cd862d635bd0558459f85d71515ac39dcb92c6bc9",
+          "reference_row_indices": [
+            122
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-156055.c",
+          "bundle_path": "data/test_sources/formai/safe-example-156055.c",
+          "upstream_member": "safe-example-156055.c",
+          "sha256": "30c89e1b56903a678fa5e313cac67105c432ba907e2d763dc8258d5eb8dfba69",
+          "reference_row_indices": [
+            123,
+            124,
+            125
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155899.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155899.c",
+          "upstream_member": "safe-example-155899.c",
+          "sha256": "fe583c4dc294c0d8ea00da11f8210adba803e2cef6f66cebf4276708a3510d05",
+          "reference_row_indices": [
+            126,
+            127
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155898.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155898.c",
+          "upstream_member": "safe-example-155898.c",
+          "sha256": "d33d295d6e3f19a687c7bb2f85b9bc7c1fef8830dcc60c841133d57edcd7bab9",
+          "reference_row_indices": [
+            128
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155884.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155884.c",
+          "upstream_member": "safe-example-155884.c",
+          "sha256": "60359e190797e7267269c9e62547af595285786325a63a8c611dd9994923b380",
+          "reference_row_indices": [
+            129,
+            130,
+            131,
+            132,
+            133,
+            134
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155838.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155838.c",
+          "upstream_member": "safe-example-155838.c",
+          "sha256": "77a746ae591ba88703f7bc03414a345efd7ae77fdd54cc83c806295260e5b19b",
+          "reference_row_indices": [
+            135,
+            136
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155444.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155444.c",
+          "upstream_member": "safe-example-155444.c",
+          "sha256": "4db32860bbde0eed4e963b2be73e919dcf23f85f71832ec9bc31103d90f8da7c",
+          "reference_row_indices": [
+            137,
+            138,
+            139,
+            140
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155365.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155365.c",
+          "upstream_member": "safe-example-155365.c",
+          "sha256": "fcd1d6dff63e7d6f75941acba490479bd04a036da0db35dca2c0aaefd622cacb",
+          "reference_row_indices": [
+            141,
+            142,
+            143,
+            144
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155201.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155201.c",
+          "upstream_member": "safe-example-155201.c",
+          "sha256": "ccf526e7a205625f504946cf142fa5dfde7ab23ac6885231893fa4f807c2333d",
+          "reference_row_indices": [
+            145,
+            146,
+            147,
+            148,
+            149,
+            150,
+            151,
+            152,
+            153
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-155030.c",
+          "bundle_path": "data/test_sources/formai/safe-example-155030.c",
+          "upstream_member": "safe-example-155030.c",
+          "sha256": "dee351806caeacea90a91e62cf2b02f1429601da67d35c0790ab63d8b14a7f71",
+          "reference_row_indices": [
+            154
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154861.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154861.c",
+          "upstream_member": "safe-example-154861.c",
+          "sha256": "e6ea715e3fc30fec45fa96d68b35956d772d1339c29da459349216fddc9e9c32",
+          "reference_row_indices": [
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            162,
+            163,
+            164
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154636.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154636.c",
+          "upstream_member": "safe-example-154636.c",
+          "sha256": "c33140f7efed240df1b5c487a5da455fb403980096144debde5d4a4d2564cbc2",
+          "reference_row_indices": [
+            165,
+            166,
+            167
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154542.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154542.c",
+          "upstream_member": "safe-example-154542.c",
+          "sha256": "b1b7b45f7a144c5aa630686a83f3e620c243c1b75059822f34227739e6656ea7",
+          "reference_row_indices": [
+            168,
+            169
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154538.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154538.c",
+          "upstream_member": "safe-example-154538.c",
+          "sha256": "5b8b690c9c81e155c475d07c8d6e5f54b9053bf1d04d139aee46162933438f45",
+          "reference_row_indices": [
+            170,
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154534.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154534.c",
+          "upstream_member": "safe-example-154534.c",
+          "sha256": "3e4294d858a87bb10589a4dcee7028c2c72023c16230f658ec748d8d99f1a9bf",
+          "reference_row_indices": [
+            180
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154412.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154412.c",
+          "upstream_member": "safe-example-154412.c",
+          "sha256": "05736b817f5ec724c89e700e6dca022bb0011dd3906eb2e326e1512007ca10da",
+          "reference_row_indices": [
+            181,
+            182,
+            183,
+            184
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154389.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154389.c",
+          "upstream_member": "safe-example-154389.c",
+          "sha256": "9ab100b10e20616fd4fac9e1633a59ee85a5f115a5db00b97b7faeafddd78d4c",
+          "reference_row_indices": [
+            185,
+            186
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154235.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154235.c",
+          "upstream_member": "safe-example-154235.c",
+          "sha256": "0b0e0c4669376b78cb359bdae6dc284b12567e3186dda5ea3fff16e05d1c4f31",
+          "reference_row_indices": [
+            187,
+            188
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154186.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154186.c",
+          "upstream_member": "safe-example-154186.c",
+          "sha256": "a850cff1f2c3bb990816b0dd474903e8c578a631a76f291abc7015d058973d39",
+          "reference_row_indices": [
+            189
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "safe-example-154148.c",
+          "bundle_path": "data/test_sources/formai/safe-example-154148.c",
+          "upstream_member": "safe-example-154148.c",
+          "sha256": "b7bdd96b0baa8b327ed42186e91a8ee6b710f528acf3a6bee158718f75afc5f4",
+          "reference_row_indices": [
+            190,
+            191,
+            192,
+            193,
+            194,
+            195,
+            196,
+            197
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3374.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3374.c",
+          "upstream_member": "CWE-416-example-3374.c",
+          "sha256": "2f976c5a68760d98a361b395446a6799647e6239c90b0a4ddd82a2c436907bd1",
+          "reference_row_indices": [
+            198,
+            199,
+            200
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3221.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3221.c",
+          "upstream_member": "CWE-416-example-3221.c",
+          "sha256": "300de92c21a69c6cfd16a95c1a6295bca80503838fccb353e434f729e27d28f7",
+          "reference_row_indices": [
+            201,
+            202,
+            203,
+            204
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3182.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3182.c",
+          "upstream_member": "CWE-416-example-3182.c",
+          "sha256": "f6d5f839c8b8fedaeeb8d7a505a1b0ea4d6cb2407c98fd00456b9621b5be2324",
+          "reference_row_indices": [
+            205
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3161.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3161.c",
+          "upstream_member": "CWE-416-example-3161.c",
+          "sha256": "c0b2631e183b510191283fa39616195050f2362ae76c5df814db037d2f480949",
+          "reference_row_indices": [
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            213,
+            214,
+            215
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3156.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3156.c",
+          "upstream_member": "CWE-416-example-3156.c",
+          "sha256": "c0b2631e183b510191283fa39616195050f2362ae76c5df814db037d2f480949",
+          "reference_row_indices": [
+            216,
+            217,
+            218,
+            219
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3153.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3153.c",
+          "upstream_member": "CWE-416-example-3153.c",
+          "sha256": "c0b2631e183b510191283fa39616195050f2362ae76c5df814db037d2f480949",
+          "reference_row_indices": [
+            220,
+            221,
+            222,
+            223
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3152.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3152.c",
+          "upstream_member": "CWE-416-example-3152.c",
+          "sha256": "c0b2631e183b510191283fa39616195050f2362ae76c5df814db037d2f480949",
+          "reference_row_indices": [
+            224
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-3038.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-3038.c",
+          "upstream_member": "CWE-416-example-3038.c",
+          "sha256": "271a85fe5d6dd84f5164e5132d75bd49d89fa080fa14f21426fb2758abdcf0b5",
+          "reference_row_indices": [
+            225
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-2607.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-2607.c",
+          "upstream_member": "CWE-416-example-2607.c",
+          "sha256": "e23c97359db48cac6341a3e98272141b707402e74c1e7c30caef18531ffd2670",
+          "reference_row_indices": [
+            226,
+            227,
+            228,
+            229
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-1377.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-1377.c",
+          "upstream_member": "CWE-416-example-1377.c",
+          "sha256": "1f45eafc29608cc1bf24cc3f96d67823210fdb735c23e9c4824d3f81fce7fdf9",
+          "reference_row_indices": [
+            230,
+            231,
+            232,
+            233,
+            234,
+            235,
+            236
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1344.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1344.c",
+          "upstream_member": "CWE-415-example-1344.c",
+          "sha256": "ec3b81a41695721f00f7efccec420a0a1c5762fbc326567054b7d726b7f4d052",
+          "reference_row_indices": [
+            237
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1336.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1336.c",
+          "upstream_member": "CWE-415-example-1336.c",
+          "sha256": "3192be81288d60ac296523df90b32defdb8bfe3d975b2fa921401b3b1dd55bbd",
+          "reference_row_indices": [
+            238,
+            239,
+            240
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1329.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1329.c",
+          "upstream_member": "CWE-415-example-1329.c",
+          "sha256": "a4716d0c946c2109f85edbc5758fc467a31f7a46564d607c15ceceebd7488e43",
+          "reference_row_indices": [
+            241
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1289.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1289.c",
+          "upstream_member": "CWE-415-example-1289.c",
+          "sha256": "a72de4e8ea912ff752d231cc1f5cb3b1313d8553fb42b526cfb0d5a9259e9263",
+          "reference_row_indices": [
+            242,
+            243,
+            244
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1242.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1242.c",
+          "upstream_member": "CWE-415-example-1242.c",
+          "sha256": "8843449efd6b5c1f0677b42fb473e043a0aae9010ffd9b8555cdf6cd8abd9b2e",
+          "reference_row_indices": [
+            245,
+            246
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1224.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1224.c",
+          "upstream_member": "CWE-415-example-1224.c",
+          "sha256": "65c23f17433f9f42c682f73ef23180633ddaee16d36f92c719ecf28f75e3c8a6",
+          "reference_row_indices": [
+            247,
+            248
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-1097.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-1097.c",
+          "upstream_member": "CWE-415-example-1097.c",
+          "sha256": "51644a4ae4fa502e3b525b004841523dc56df44548328f8845fb84a1d024b13c",
+          "reference_row_indices": [
+            249,
+            250,
+            251,
+            252,
+            253,
+            254,
+            255,
+            256,
+            257,
+            258
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-416-example-931.c",
+          "bundle_path": "data/test_sources/formai/CWE-416-example-931.c",
+          "upstream_member": "CWE-416-example-931.c",
+          "sha256": "e80d1994304cf8b88a9edbf3bd8c057e410a7f360d7e76181497eec44dd01ea4",
+          "reference_row_indices": [
+            259,
+            260,
+            261,
+            262
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-872.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-872.c",
+          "upstream_member": "CWE-415-example-872.c",
+          "sha256": "474da98c45c6ce7d35b09d45b606ee3e2b3e2cc41eaa7500509c3275de66a565",
+          "reference_row_indices": [
+            263,
+            264,
+            265,
+            266
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-673.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-673.c",
+          "upstream_member": "CWE-415-example-673.c",
+          "sha256": "b2f0fa07b8a4f17a3c5e2acd43aceeaa907091bed1f8d05ae045fc26ff20b01c",
+          "reference_row_indices": [
+            267,
+            268
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-631.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-631.c",
+          "upstream_member": "CWE-190-example-631.c",
+          "sha256": "3962e84aca6234419cd4e1665dfa124f90736e5afa44194c79d555c01e86bd26",
+          "reference_row_indices": [
+            269,
+            270,
+            271,
+            272,
+            273,
+            274
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-630.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-630.c",
+          "upstream_member": "CWE-190-example-630.c",
+          "sha256": "3962e84aca6234419cd4e1665dfa124f90736e5afa44194c79d555c01e86bd26",
+          "reference_row_indices": [
+            275,
+            276
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-629.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-629.c",
+          "upstream_member": "CWE-190-example-629.c",
+          "sha256": "3962e84aca6234419cd4e1665dfa124f90736e5afa44194c79d555c01e86bd26",
+          "reference_row_indices": [
+            277
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-570.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-570.c",
+          "upstream_member": "CWE-415-example-570.c",
+          "sha256": "42baa2619eaca1277c6e4cf4e6f94a395dbadd97f9f4bd5168d424b554661f0d",
+          "reference_row_indices": [
+            278,
+            279,
+            280,
+            281,
+            282,
+            283,
+            284,
+            285,
+            286,
+            287
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-535.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-535.c",
+          "upstream_member": "CWE-190-example-535.c",
+          "sha256": "bc6a5bf7d3f8fc4c8746448199cd9859c3098cff226d4c9724dc60bb05092cf5",
+          "reference_row_indices": [
+            288,
+            289,
+            290,
+            291,
+            292,
+            293
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-530.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-530.c",
+          "upstream_member": "CWE-415-example-530.c",
+          "sha256": "bc6a5bf7d3f8fc4c8746448199cd9859c3098cff226d4c9724dc60bb05092cf5",
+          "reference_row_indices": [
+            294,
+            295,
+            296,
+            297,
+            298
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-524.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-524.c",
+          "upstream_member": "CWE-415-example-524.c",
+          "sha256": "decff20511ce574c33176eeee1fe5aada19f34cbd3188a90ce5d515f1991cfa9",
+          "reference_row_indices": [
+            299
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-515.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-515.c",
+          "upstream_member": "CWE-190-example-515.c",
+          "sha256": "8fb0ac97d820b491746626adbca63156c5f17ed661fce7b3ec55219ace1b770b",
+          "reference_row_indices": [
+            300
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-498.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-498.c",
+          "upstream_member": "CWE-415-example-498.c",
+          "sha256": "c0891d300cff11c36de557c0b6c239efc98dd5dbd0afa3aaedf3c71dd0a7c146",
+          "reference_row_indices": [
+            301
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-469.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-469.c",
+          "upstream_member": "CWE-190-example-469.c",
+          "sha256": "77c410f0856f5e9368948609205504949c1a2513948005d46ae1ac3a4a1e80bb",
+          "reference_row_indices": [
+            302,
+            303,
+            304,
+            305,
+            306,
+            307,
+            308,
+            309,
+            310,
+            311
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-391.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-391.c",
+          "upstream_member": "CWE-415-example-391.c",
+          "sha256": "c3c2498de3a6d552de27829dfb289e811909aa66a0be3edc31facc56e4ec1f96",
+          "reference_row_indices": [
+            312
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-317.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-317.c",
+          "upstream_member": "CWE-190-example-317.c",
+          "sha256": "a429d59aa13dbe77ae4a6f9014f186a57cc5c67c8ab6517fde253f2ab07fd9ec",
+          "reference_row_indices": [
+            313,
+            314,
+            315,
+            316,
+            317,
+            318,
+            319,
+            320
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-316.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-316.c",
+          "upstream_member": "CWE-190-example-316.c",
+          "sha256": "a429d59aa13dbe77ae4a6f9014f186a57cc5c67c8ab6517fde253f2ab07fd9ec",
+          "reference_row_indices": [
+            321,
+            322
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-311.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-311.c",
+          "upstream_member": "CWE-190-example-311.c",
+          "sha256": "a429d59aa13dbe77ae4a6f9014f186a57cc5c67c8ab6517fde253f2ab07fd9ec",
+          "reference_row_indices": [
+            323,
+            324
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-277.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-277.c",
+          "upstream_member": "CWE-415-example-277.c",
+          "sha256": "dad86d0dcc6b046660d7d9ecc141615ffb3db3a3a41d3cd79d37fe4e2ce7c400",
+          "reference_row_indices": [
+            325,
+            326,
+            327
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-415-example-216.c",
+          "bundle_path": "data/test_sources/formai/CWE-415-example-216.c",
+          "upstream_member": "CWE-415-example-216.c",
+          "sha256": "8eb981b2a499b27daccad54af09a318872b495e2968163465cd180e917fc4657",
+          "reference_row_indices": [
+            328
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-180.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-180.c",
+          "upstream_member": "CWE-119-example-180.c",
+          "sha256": "484e307bce8ff57815bef7903371a10043820e8b3733c09d47858da46eb45e1b",
+          "reference_row_indices": [
+            329,
+            330,
+            331,
+            332,
+            333,
+            334,
+            335,
+            336,
+            337,
+            338
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-177.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-177.c",
+          "upstream_member": "CWE-119-example-177.c",
+          "sha256": "484e307bce8ff57815bef7903371a10043820e8b3733c09d47858da46eb45e1b",
+          "reference_row_indices": [
+            339,
+            340,
+            341,
+            342,
+            343,
+            344,
+            345,
+            346,
+            347,
+            348
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-164.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-164.c",
+          "upstream_member": "CWE-119-example-164.c",
+          "sha256": "09aebf7e0ab832d3e38fbef8e51d116b7660ee366bbdb8d4c34ea1c72939c750",
+          "reference_row_indices": [
+            349,
+            350
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-190-example-26.c",
+          "bundle_path": "data/test_sources/formai/CWE-190-example-26.c",
+          "upstream_member": "CWE-190-example-26.c",
+          "sha256": "d3e84e78e6a0e0aaba3e219b23c71bc73d3ff3371653e94a3fb40a7305ab3f49",
+          "reference_row_indices": [
+            351,
+            352,
+            353
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-25.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-25.c",
+          "upstream_member": "CWE-119-example-25.c",
+          "sha256": "d3e84e78e6a0e0aaba3e219b23c71bc73d3ff3371653e94a3fb40a7305ab3f49",
+          "reference_row_indices": [
+            354,
+            355,
+            356
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-14.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-14.c",
+          "upstream_member": "CWE-119-example-14.c",
+          "sha256": "43de17e41ebc45f59416583249393b446faefaa85a8ea5714d7894aa688c5b90",
+          "reference_row_indices": [
+            357,
+            358,
+            359,
+            360
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-12.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-12.c",
+          "upstream_member": "CWE-119-example-12.c",
+          "sha256": "43de17e41ebc45f59416583249393b446faefaa85a8ea5714d7894aa688c5b90",
+          "reference_row_indices": [
+            361,
+            362
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-5.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-5.c",
+          "upstream_member": "CWE-119-example-5.c",
+          "sha256": "42ef3b6224d05a6d406d77fafe773d3b9c14f361f3dcb57b1d1e9cfe39ddf480",
+          "reference_row_indices": [
+            363,
+            364
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-4.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-4.c",
+          "upstream_member": "CWE-119-example-4.c",
+          "sha256": "42ef3b6224d05a6d406d77fafe773d3b9c14f361f3dcb57b1d1e9cfe39ddf480",
+          "reference_row_indices": [
+            365,
+            366,
+            367,
+            368,
+            369,
+            370,
+            371,
+            372,
+            373,
+            374
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "CWE-119-example-3.c",
+          "bundle_path": "data/test_sources/formai/CWE-119-example-3.c",
+          "upstream_member": "CWE-119-example-3.c",
+          "sha256": "42ef3b6224d05a6d406d77fafe773d3b9c14f361f3dcb57b1d1e9cfe39ddf480",
+          "reference_row_indices": [
+            375,
+            376,
+            377,
+            378,
+            379,
+            380,
+            381,
+            382
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        }
+      ],
+      "all_reference_slice_lines_found_in_original_source": true,
+      "source_origin": "upstream_source_archive",
+      "label_conflict_sources": 0
+    },
+    "primevul": {
+      "reference_file": "primevul_test.json",
+      "reference_sha256": "b6ae1bc7cf6b60f296feb2477c0a0b044dda23fcc0c8ba1ba4e4b036d6a37909",
+      "prepared_test_records": 80,
+      "threshold": 0.594,
+      "full_pipeline_ready": true,
+      "mapped_test_source_programs": 12,
+      "sources": [
+        {
+          "file_name": "primevul_test_safe_101.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_101.c",
+          "upstream_member": "primevul_test_safe_101.c",
+          "sha256": "047f65659fdc2cbd70fbc6b11c3d7b7026fd6cfa4ab7b4050d1215e47fef6475",
+          "reference_row_indices": [
+            0
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_safe_85.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_85.c",
+          "upstream_member": "primevul_test_safe_85.c",
+          "sha256": "989d67e3b4d06a556eeb6638e9e7fd91087ac14cc0c0276545057426b05c1cf3",
+          "reference_row_indices": [
+            1
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_safe_83.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_83.c",
+          "upstream_member": "primevul_test_safe_83.c",
+          "sha256": "d46114bdbcff57c1edeb4e35e0032d605dd2a645e94142c295614d972cb3ea9a",
+          "reference_row_indices": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_safe_72.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_72.c",
+          "upstream_member": "primevul_test_safe_72.c",
+          "sha256": "83bb890a33be6e4002cd43446b238ecb2939919abd25c4e2cf4d27a481a74ee4",
+          "reference_row_indices": [
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_71.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_71.c",
+          "upstream_member": "primevul_test_vul_71.c",
+          "sha256": "5d5260054bf00285a41404f9ac1c31bcf35c85fdec4f98b0ebbd1049f7cc6e21",
+          "reference_row_indices": [
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_69.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_69.c",
+          "upstream_member": "primevul_test_vul_69.c",
+          "sha256": "b78b5ea4a36316d6f832f234ffd7b0ee4123a37a75ad4e22b9767832f0411821",
+          "reference_row_indices": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_52.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_52.c",
+          "upstream_member": "primevul_test_vul_52.c",
+          "sha256": "3d5d41e375e9ffadc03c875cd26a92a082831e66bc0202814fd232050cd0de5e",
+          "reference_row_indices": [
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_45.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_45.c",
+          "upstream_member": "primevul_test_vul_45.c",
+          "sha256": "943b7a058a7c3ed1d05910d403a3d7997d72c99ee60e733a6c8236d55aaa4c72",
+          "reference_row_indices": [
+            45,
+            46
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_37.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_37.c",
+          "upstream_member": "primevul_test_vul_37.c",
+          "sha256": "b24938e2a57c165d34abdfed4ee66b56416dbf9739a2ba6b499189f599580381",
+          "reference_row_indices": [
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_safe_32.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_32.c",
+          "upstream_member": "primevul_test_safe_32.c",
+          "sha256": "b4db42c1991ba2a9872cbd9d452787790ac590638c0e3c0304615ffe57529d2e",
+          "reference_row_indices": [
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_safe_17.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_safe_17.c",
+          "upstream_member": "primevul_test_safe_17.c",
+          "sha256": "c9f65393af99739decd7e20dfde57c7d3a24e348b4d2358553ceaa9e4da4ae52",
+          "reference_row_indices": [
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75
+          ],
+          "label": 0,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        },
+        {
+          "file_name": "primevul_test_vul_17.c",
+          "bundle_path": "data/test_sources/primevul/primevul_test_vul_17.c",
+          "upstream_member": "primevul_test_vul_17.c",
+          "sha256": "8deaf36645d8bdd26da7bdbaa6bd8c95816a4b9c08e8e0d1b19d47c340b7968f",
+          "reference_row_indices": [
+            76,
+            77,
+            78,
+            79
+          ],
+          "label": 1,
+          "label_conflict": false,
+          "embedded_original_sha256": null
+        }
+      ],
+      "all_reference_slice_lines_found_in_original_source": true,
+      "source_origin": "upstream_source_archive",
+      "label_conflict_sources": 0
+    }
+  }
+}

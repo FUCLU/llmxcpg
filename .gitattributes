@@ -1,0 +1,4 @@
+* text=auto eol=lf
+data/** -text
+*.zip binary
+*.ipynb -text

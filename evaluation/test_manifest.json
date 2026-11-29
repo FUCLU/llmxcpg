@@ -1,0 +1,57 @@
+{
+  "scope": "test_only",
+  "datasets": {
+    "sven": {
+      "file": "sven_test.json",
+      "legacy_file": "sven_avengers_test_instruction.json",
+      "threshold": 0.334,
+      "sha256": "fb60f4fc8a2a9d3bfd3d3fdd6ea384184001b664a4e62a55ef6b56da825f6bf9",
+      "prepared_test_records": 254,
+      "unique_named_sources": 41,
+      "records_missing_source_name": 0,
+      "records_with_embedded_code": 0,
+      "embedded_code_hashes_with_conflicting_labels": 0,
+      "input_role": "prepared_D_slice",
+      "full_pipeline_source": "original test code required; no source-pool fallback"
+    },
+    "reposvul": {
+      "file": "reposvul_test.json",
+      "legacy_file": "reposvul_avengers_test_100_instruction.json",
+      "threshold": 0.193,
+      "sha256": "7ba3c164c7692d45885fdd2b0ffe5a346309cd08c0833cf3cd9816778670db61",
+      "prepared_test_records": 120,
+      "unique_named_sources": 120,
+      "records_missing_source_name": 0,
+      "records_with_embedded_code": 120,
+      "embedded_code_hashes_with_conflicting_labels": 1,
+      "input_role": "prepared_D_slice",
+      "full_pipeline_source": "original test code required; no source-pool fallback"
+    },
+    "formai": {
+      "file": "formai_test.json",
+      "legacy_file": "formai_avengers_test_instruction.json",
+      "threshold": 0.547,
+      "sha256": "43ae6acc6e16ae294d77438a621bd110cd27b4888fb05570ee495a9b36e6732b",
+      "prepared_test_records": 383,
+      "unique_named_sources": 96,
+      "records_missing_source_name": 0,
+      "records_with_embedded_code": 0,
+      "embedded_code_hashes_with_conflicting_labels": 0,
+      "input_role": "prepared_D_slice",
+      "full_pipeline_source": "original test code required; no source-pool fallback"
+    },
+    "primevul": {
+      "file": "primevul_test.json",
+      "legacy_file": "primevul_avengers_test_instruction.json",
+      "threshold": 0.594,
+      "sha256": "b6ae1bc7cf6b60f296feb2477c0a0b044dda23fcc0c8ba1ba4e4b036d6a37909",
+      "prepared_test_records": 80,
+      "unique_named_sources": 12,
+      "records_missing_source_name": 0,
+      "records_with_embedded_code": 0,
+      "embedded_code_hashes_with_conflicting_labels": 0,
+      "input_role": "prepared_D_slice",
+      "full_pipeline_source": "original test code required; no source-pool fallback"
+    }
+  }
+}
