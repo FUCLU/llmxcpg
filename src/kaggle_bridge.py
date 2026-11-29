@@ -1,0 +1,343 @@
+"""Kaggle credential, config, and notebook push helpers for LLMxCPG."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from src.artifact_io import atomic_bytes, write_json
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = ROOT / "config.json"
+NOTEBOOKS_DIR = ROOT / "notebooks"
+NOTEBOOK_PATH = NOTEBOOKS_DIR / "llmxcpg_full_pipeline.ipynb"
+METADATA_PATH = NOTEBOOKS_DIR / "kernel-metadata.json"
+VALID_DATASETS = ("sven", "reposvul", "formai", "primevul")
+
+
+def load_config() -> dict:
+    """Load local config.json if present."""
+    if CONFIG_PATH.is_file():
+        try:
+            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def save_config(cfg: dict) -> None:
+    """Persist local config.json atomically."""
+    write_json(CONFIG_PATH, cfg)
+
+
+def kaggle_env(cfg: dict | None = None) -> dict:
+    """Build subprocess env with Kaggle credentials and sync ~/.kaggle files."""
+    cfg = load_config() if cfg is None else cfg
+    kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    user = str(kcfg.get("username", "")).strip()
+    key = str(kcfg.get("key", "")).strip()
+    if key and not key.startswith("YOUR_"):
+        env["KAGGLE_API_TOKEN"] = key
+        env["KAGGLE_KEY"] = key
+        if user and not user.startswith("YOUR_"):
+            env["KAGGLE_USERNAME"] = user
+        k_dir = Path.home() / ".kaggle"
+        k_dir.mkdir(parents=True, exist_ok=True)
+        k_file = k_dir / "kaggle.json"
+        k_file.write_text(json.dumps({"username": user, "key": key}, indent=2), encoding="utf-8")
+        try:
+            os.chmod(k_file, 0o600)
+        except OSError:
+            pass
+        (k_dir / "access_token").write_text(key, encoding="utf-8")
+    return env
+
+
+def setup_auth(username: str, key: str) -> dict:
+    """Save Kaggle username and API token to config.json and ~/.kaggle."""
+    username = username.strip()
+    key = key.strip()
+    if not username or not key:
+        raise ValueError("Username và API token không được để trống.")
+    cfg = load_config()
+    kcfg = cfg.setdefault("kaggle", {})
+    kcfg["username"] = username
+    kcfg["key"] = key
+    kcfg.setdefault("kernel", f"{username}/llmxcpg-detector")
+    if not kcfg.get("bundle_dataset") or str(kcfg.get("bundle_dataset")).startswith("YOUR_"):
+        kcfg["bundle_dataset"] = f"{username}/llmxcpg-test-data"
+    if not kcfg.get("checkpoint_dataset") or str(kcfg.get("checkpoint_dataset")).startswith("YOUR_"):
+        kcfg["checkpoint_dataset"] = f"{username}/llmxcpg-checkpoints"
+    save_config(cfg)
+    kaggle_env(cfg)
+    sync_kernel_metadata(cfg)
+    return cfg
+
+
+def update_kaggle_config(kernel: str | None = None, bundle_dataset: str | None = None,
+                         checkpoint_dataset: str | None = None) -> dict:
+    """Update saved kernel and dataset settings in config.json."""
+    cfg = load_config()
+    kcfg = cfg.setdefault("kaggle", {})
+    if kernel is not None:
+        kcfg["kernel"] = kernel
+    if bundle_dataset is not None:
+        if bundle_dataset and not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", bundle_dataset):
+            raise ValueError("bundle-dataset phải có dạng owner/dataset-slug.")
+        kcfg["bundle_dataset"] = bundle_dataset
+    if checkpoint_dataset is not None:
+        if checkpoint_dataset and not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", checkpoint_dataset):
+            raise ValueError("checkpoint-dataset phải có dạng owner/dataset-slug.")
+        kcfg["checkpoint_dataset"] = checkpoint_dataset
+    save_config(cfg)
+    sync_kernel_metadata(cfg)
+    return cfg
+
+
+def resolve_kernel(cli_kernel: str | None = None, connection_path: Path | None = None) -> str | None:
+    """Resolve kernel slug from CLI arg, env, config.json, or legacy connection.json."""
+    cfg = load_config()
+    kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
+    saved_conn = {}
+    if connection_path and connection_path.is_file():
+        try:
+            saved_conn = json.loads(connection_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    for candidate in (cli_kernel, os.environ.get("KAGGLE_KERNEL"), kcfg.get("kernel"), saved_conn.get("kernel")):
+        if isinstance(candidate, str) and candidate.strip() and not candidate.strip().startswith("YOUR_"):
+            return candidate.strip()
+    return None
+
+
+def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = None,
+                         extra_datasets: list[str] | None = None) -> dict:
+    """Keep notebooks/kernel-metadata.json synchronized with config.json."""
+    cfg = load_config() if cfg is None else cfg
+    kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
+    user = str(kcfg.get("username", "")).strip()
+    kernel = kernel_override or kcfg.get("kernel") or (f"{user}/llmxcpg-detector" if user and not user.startswith("YOUR_") else "YOUR_KAGGLE_USERNAME/llmxcpg-detector")
+    slug = kernel.split("/")[1] if "/" in kernel else "llmxcpg-detector"
+
+    meta = {
+        "id": kernel,
+        "title": slug,
+        "code_file": NOTEBOOK_PATH.name,
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": [],
+    }
+    if METADATA_PATH.is_file():
+        try:
+            loaded = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                meta.update(loaded)
+        except (OSError, ValueError):
+            pass
+
+    meta["id"] = kernel
+    meta["title"] = slug
+    meta["code_file"] = NOTEBOOK_PATH.name
+    meta["enable_gpu"] = True
+    meta["enable_internet"] = True
+
+    sources = list(meta.get("dataset_sources") or [])
+    for ds in [kcfg.get("bundle_dataset"), *(extra_datasets or [])]:
+        if isinstance(ds, str) and ds.strip() and not ds.strip().startswith("YOUR_") and ds.strip() not in sources:
+            sources.append(ds.strip())
+    meta["dataset_sources"] = sources
+    write_json(METADATA_PATH, meta)
+    return meta
+
+
+def current_notebook_target() -> dict:
+    """Read DATASETS and RUN_LABEL currently configured in the notebook."""
+    if not NOTEBOOK_PATH.is_file():
+        return {"datasets": [], "run_label": ""}
+    try:
+        nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
+        if not cell:
+            return {"datasets": [], "run_label": ""}
+        src = "".join(cell.get("source", []))
+        ds_match = re.search(r'^DATASETS\s*=\s*(\[[^\]]*\])', src, re.M)
+        lbl_match = re.search(r'^RUN_LABEL\s*=\s*["\']([^"\']+)["\']', src, re.M)
+        datasets = json.loads(ds_match.group(1)) if ds_match else []
+        run_label = lbl_match.group(1) if lbl_match else ""
+        return {"datasets": datasets, "run_label": run_label}
+    except (OSError, ValueError):
+        return {"datasets": [], "run_label": ""}
+
+
+def _replace_nb_assign(lines: list[str], var_name: str, py_value_repr: str) -> list[str]:
+    pattern = re.compile(rf"^({re.escape(var_name)}\s*=\s*).*?(\s*(?:#.*)?)$")
+    out = []
+    replaced = False
+    for line in lines:
+        has_nl = line.endswith("\n")
+        raw = line[:-1] if has_nl else line
+        match = pattern.match(raw)
+        if match and not replaced:
+            raw = f"{match.group(1)}{py_value_repr}{match.group(2)}"
+            replaced = True
+        out.append(raw + ("\n" if has_nl else ""))
+    if not replaced:
+        raise ValueError(f"Không tìm thấy biến {var_name} trong cell cấu hình của notebook.")
+    return out
+
+
+def configure_notebook(datasets: list[str] | None = None, run_label: str | None = None,
+                       checkpoint_dataset: str | None = None, auto_resume: bool | None = None,
+                       limit: int | None = None, clear_limit: bool = False) -> dict:
+    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for per-dataset or checkpoint runs."""
+    nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
+    if cell is None:
+        raise ValueError("Không tìm thấy cell cấu hình 'full-01' trong notebook.")
+    lines = list(cell["source"])
+
+    if datasets is not None:
+        if not datasets or len(set(datasets)) != len(datasets) or any(d not in VALID_DATASETS for d in datasets):
+            raise ValueError(f"datasets phải thuộc {VALID_DATASETS} và không trùng lặp.")
+        lines = _replace_nb_assign(lines, "DATASETS", json.dumps(datasets))
+        if run_label is None:
+            run_label = "full_test_final" if len(datasets) == 4 else f"test_{'_'.join(datasets)}"
+    if run_label is not None:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", run_label):
+            raise ValueError("run-label chỉ dùng chữ, số, dấu gạch dưới hoặc gạch ngang.")
+        lines = _replace_nb_assign(lines, "RUN_LABEL", json.dumps(run_label))
+    if checkpoint_dataset is not None:
+        val = "None" if checkpoint_dataset == "" else json.dumps(checkpoint_dataset)
+        lines = _replace_nb_assign(lines, "CHECKPOINT_DATASET", val)
+    if auto_resume is not None:
+        lines = _replace_nb_assign(lines, "AUTO_RESUME", "True" if auto_resume else "False")
+    if clear_limit:
+        lines = _replace_nb_assign(lines, "LIMIT", "None")
+    elif limit is not None:
+        if limit <= 0:
+            raise ValueError("limit phải lớn hơn 0.")
+        lines = _replace_nb_assign(lines, "LIMIT", str(limit))
+
+    cell["source"] = lines
+    atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return {"datasets": datasets, "run_label": run_label, "checkpoint_dataset": checkpoint_dataset,
+            "auto_resume": auto_resume, "limit": None if clear_limit else limit}
+
+
+def set_notebook_token(token: str | None) -> None:
+    """Temporarily inject or strip KAGGLE_API_TOKEN in cell full-01 for private Kaggle push."""
+    nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
+    if cell is None:
+        return
+    lines = [line for line in cell.get("source", []) if "__AUTO_TOKEN__" not in line]
+    if token:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] = lines[-1] + "\n"
+        lines.append(f'os.environ["KAGGLE_API_TOKEN"] = {json.dumps(token)}  # __AUTO_TOKEN__\n')
+    cell["source"] = lines
+    atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def push_notebook(command: list[str], cfg: dict | None = None, inject_token: bool = True) -> str:
+    """Push notebook and metadata to Kaggle, keeping local notebook clean of tokens."""
+    cfg = load_config() if cfg is None else cfg
+    env = kaggle_env(cfg)
+    token = str(cfg.get("kaggle", {}).get("key", "")).strip()
+    use_token = inject_token and bool(token) and not token.startswith("YOUR_")
+    if use_token:
+        set_notebook_token(token)
+    try:
+        result = subprocess.run([*command, "kernels", "push", "-p", str(NOTEBOOKS_DIR)],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        output = (result.stdout + "\n" + result.stderr).strip()
+        if result.returncode:
+            raise RuntimeError(f"Đẩy notebook thất bại:\n{output}")
+        return output
+    finally:
+        if use_token:
+            set_notebook_token(None)
+
+
+def _dataset_exists(command: list[str], dataset: str, env: dict) -> bool:
+    res = subprocess.run([*command, "datasets", "status", dataset],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    return res.returncode == 0
+
+
+def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None) -> dict:
+    """Create bundle and checkpoint Datasets on Kaggle if they do not exist yet."""
+    import shutil
+    import tempfile
+
+    cfg = load_config() if cfg is None else cfg
+    kcfg = cfg.setdefault("kaggle", {})
+    env = kaggle_env(cfg)
+    user = str(kcfg.get("username", "")).strip()
+    if user and not user.startswith("YOUR_"):
+        changed = False
+        if not kcfg.get("bundle_dataset") or str(kcfg.get("bundle_dataset")).startswith("YOUR_"):
+            kcfg["bundle_dataset"] = f"{user}/llmxcpg-test-data"
+            changed = True
+        if not kcfg.get("checkpoint_dataset") or str(kcfg.get("checkpoint_dataset")).startswith("YOUR_"):
+            kcfg["checkpoint_dataset"] = f"{user}/llmxcpg-checkpoints"
+            changed = True
+        if changed:
+            save_config(cfg)
+    bundle_ds = str(kcfg.get("bundle_dataset", "")).strip()
+    ckpt_ds = str(kcfg.get("checkpoint_dataset", "")).strip()
+    bundle_zip = ROOT / "data/llmxcpg_full_pipeline_bundle.zip"
+    report = {}
+
+    if bundle_ds and not bundle_ds.startswith("YOUR_"):
+        if _dataset_exists(command, bundle_ds, env):
+            report["bundle_dataset"] = f"Đã có sẵn: {bundle_ds}"
+        else:
+            if not bundle_zip.is_file():
+                raise FileNotFoundError(f"Không tìm thấy {bundle_zip}")
+            with tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp)
+                shutil.copyfile(bundle_zip, stage / bundle_zip.name)
+                write_json(stage / "dataset-metadata.json", {
+                    "title": bundle_ds.split("/")[1],
+                    "id": bundle_ds,
+                    "licenses": [{"name": "Apache-2.0"}],
+                })
+                res = subprocess.run([*command, "datasets", "create", "-p", str(stage), "--dir-mode", "zip"],
+                                     capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+                if res.returncode:
+                    raise RuntimeError(f"Tạo Bundle Dataset thất bại:\n{(res.stdout + res.stderr).strip()}")
+            report["bundle_dataset"] = f"Đã tạo & upload: {bundle_ds}"
+
+    if ckpt_ds and not ckpt_ds.startswith("YOUR_"):
+        if _dataset_exists(command, ckpt_ds, env):
+            report["checkpoint_dataset"] = f"Đã có sẵn: {ckpt_ds}"
+        else:
+            with tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp)
+                (stage / "README.txt").write_text("LLMxCPG Kaggle checkpoint storage.\n", encoding="utf-8")
+                write_json(stage / "dataset-metadata.json", {
+                    "title": ckpt_ds.split("/")[1],
+                    "id": ckpt_ds,
+                    "licenses": [{"name": "Apache-2.0"}],
+                })
+                res = subprocess.run([*command, "datasets", "create", "-p", str(stage)],
+                                     capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+                if res.returncode:
+                    raise RuntimeError(f"Tạo Checkpoint Dataset thất bại:\n{(res.stdout + res.stderr).strip()}")
+            report["checkpoint_dataset"] = f"Đã tạo trống: {ckpt_ds}"
+
+    sync_kernel_metadata(cfg)
+    return report

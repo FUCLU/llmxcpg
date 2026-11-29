@@ -43,6 +43,23 @@ def print_result_table(table):
     for row in table["rows"]:
         scores = ["N/A" if row[key] is None else f"{row[key]:.2%}" for key in headers[1:5]]
         rows.append([row["Dataset"], *scores, f"{row['Classified']}/{row['Planned']}", f"{row['Coverage']:.2%}"])
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.table import Table
+        console = Console()
+        rich_table = Table(title="KẾT QUẢ LLMxCPG TỪ KAGGLE (theo bản ghi nguồn)", box=box.ROUNDED, header_style="bold cyan")
+        for idx, h in enumerate(headers):
+            rich_table.add_column(h, justify="left" if idx == 0 else "right", style="bold white" if idx == 0 else None)
+        for row in rows:
+            rich_table.add_row(*row)
+        console.print()
+        console.print(rich_table)
+        status_color = "green" if table["status"] == "FINISHED" else "yellow"
+        console.print(f"Pipeline: [{status_color}]{table['status']}[/] | [dim]Metrics chỉ tính mẫu phân loại thành công; N/A = chưa có số liệu.[/]")
+        return
+    except ImportError:
+        pass
     widths = [max(len(str(row[i])) for row in [headers, *rows]) for i in range(len(headers))]
     border = "+-" + "-+-".join("-" * width for width in widths) + "-+"
     print("\nKẾT QUẢ LLMxCPG TỪ KAGGLE (theo bản ghi nguồn)")

@@ -15,35 +15,42 @@ requirements.txt            Thư viện cần cài trên máy cá nhân
 
 Code Q/Joern/D chạy trên Kaggle nằm trong ZIP Input, cùng prompt, dữ liệu và checksum; người chạy không cần dựng lại bundle.
 
-## Chạy
+## Chạy nhanh qua CLI (khuyến nghị)
 
-1. Clone repo hoặc Download ZIP và giải nén.
-2. Import [`notebooks/llmxcpg_full_pipeline.ipynb`](notebooks/llmxcpg_full_pipeline.ipynb) vào Kaggle.
-3. Tạo Kaggle Dataset từ [`data/llmxcpg_full_pipeline_bundle.zip`](data/llmxcpg_full_pipeline_bundle.zip), rồi **Add Input** vào notebook. Phải có cả notebook và ZIP; Kaggle tự giải nén ZIP cũng được hỗ trợ.
-4. Chọn **GPU T4 ×2**, bật **Internet**, chọn **Save Version → Save & Run All** để API có Output tải về.
-
-Mặc định chạy đủ TEST của **SVEN, ReposVul, FormAI, PrimeVul**: **269 bản ghi nguồn**, tương ứng **837 slice tham chiếu**. Số slice mới phụ thuộc Joern. PKCO chưa có mapping nguồn nên không nằm trong lượt full này. Xem [`data/README.md`](data/README.md).
-
-## Tự lấy kết quả về máy
-
-Máy cá nhân cần Python 3.11 trở lên. Mở PowerShell ở thư mục có `cli.py`:
+1. Tạo Kaggle Dataset từ [`data/llmxcpg_full_pipeline_bundle.zip`](data/llmxcpg_full_pipeline_bundle.zip) (và một Dataset trống nếu muốn tự động đẩy checkpoint).
+2. Cài dependency trên máy cá nhân (từ thư mục có `cli.py`):
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\kaggle.exe auth login
-.\.venv\Scripts\python.exe cli.py pull --kernel YOUR_USER/YOUR_NOTEBOOK --wait
+python -m pip install -r requirements.txt
+python cli.py auth
+python cli.py config --kernel YOUR_USER/llmxcpg-full-pipeline --bundle-dataset YOUR_USER/YOUR_BUNDLE_DS --checkpoint-dataset YOUR_USER/YOUR_CKPT_DS
 ```
 
-Đăng nhập tài khoản Kaggle của bạn, thay `YOUR_USER/YOUR_NOTEBOOK` bằng notebook vừa chạy. Có thể truyền URL có đuôi `/edit`. Lần tải thành công đầu tiên ghi nhớ kernel; lần sau dùng `python cli.py pull --wait`. Lệnh tương đương: `python manage_kaggle.py pull --kernel YOUR_USER/YOUR_NOTEBOOK --wait`.
+3. Chọn từng tập dataset để chạy tách biệt (hoặc bỏ `--datasets` để chạy cả 4 tập) và đẩy notebook lên Kaggle:
+
+```powershell
+python cli.py push --datasets sven
+```
+
+4. Trên Kaggle: mở link notebook được in ra, chọn **GPU T4 ×2**, bật **Internet** (và thêm `KAGGLE_API_TOKEN` vào **Add-ons → Secrets** nếu dùng checkpoint tự động), rồi chọn **Save Version → Save & Run All**.
+5. Đợi và tự động tải kết quả về máy:
+
+```powershell
+python cli.py status
+python cli.py pull --wait
+```
+
+Nếu muốn chạy nối tiếp từ checkpoint đã đẩy lên Dataset: gắn Dataset checkpoint vào Input của notebook rồi chạy `python cli.py push --datasets sven --auto-resume`.
+
+Mặc định khi chạy đủ TEST của **SVEN, ReposVul, FormAI, PrimeVul**: **269 bản ghi nguồn**, tương ứng **837 slice tham chiếu**. Số slice mới phụ thuộc Joern. PKCO chưa có mapping nguồn nên không nằm trong lượt full này. Xem [`data/README.md`](data/README.md).
+
+## Kéo kết quả thủ công (không dùng API)
 
 API cần version có Output được lưu. Nếu chỉ Run All trong editor, tải `_export.zip` bằng liên kết ở ô cuối rồi nhập thủ công:
 
 ```powershell
-.\.venv\Scripts\python.exe cli.py pull --from-zip "DUONG_DAN\TEN_LUOT_export.zip"
+python cli.py pull --from-zip "DUONG_DAN\TEN_LUOT_export.zip"
 ```
-
-Trên Linux/macOS thay đường dẫn trong `Scripts` bằng `.venv/bin/python` và `.venv/bin/kaggle`.
 
 ## Kết quả
 

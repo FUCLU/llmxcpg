@@ -14,6 +14,11 @@ from urllib.parse import urlparse
 import zipfile
 
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
+from src.kaggle_bridge import (
+    VALID_DATASETS, configure_notebook, ensure_kaggle_datasets, kaggle_env,
+    load_config, push_notebook, resolve_kernel, setup_auth,
+    sync_kernel_metadata, update_kaggle_config,
+)
 from src.result_report import print_result_table, save_result_table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,16 +50,23 @@ def kaggle_command():
     command = shutil.which("kaggle")
     if command:
         return [command]
+    try:
+        probe = subprocess.run([sys.executable, "-m", "kaggle", "-v"], capture_output=True, text=True)
+        if probe.returncode == 0:
+            return [sys.executable, "-m", "kaggle"]
+    except OSError:
+        pass
     raise RuntimeError("Chưa có Kaggle CLI. Chạy: python -m pip install -r requirements.txt")
 
 
 def call_kaggle(command, arguments):
-    result = subprocess.run([*command, *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run([*command, *arguments], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", env=kaggle_env())
     output = (result.stdout + "\n" + result.stderr).strip()
     if result.returncode:
-        if "authentication required" in output.lower():
-            raise RuntimeError(f"Kaggle chưa đăng nhập trên máy này. Chạy: {command[0]} auth login\n"
-                               "Đăng nhập trong trình duyệt, rồi chạy lại pull --wait. Không cần gửi token vào chat.")
+        if "authentication required" in output.lower() or "could not find kaggle.json" in output.lower():
+            raise RuntimeError("Kaggle chưa đăng nhập trên máy này. Chạy: python cli.py auth\n"
+                               "(hoặc kaggle auth login). Không cần gửi token vào chat.")
         if "404" in output or "not found" in output.lower():
             raise RuntimeError("Kaggle chưa tìm thấy saved run để tải. Mở notebook, kiểm tra đúng owner/slug, "
                                "rồi Save Version → Save & Run All và chạy lại pull --wait. "
@@ -66,23 +78,58 @@ def call_kaggle(command, arguments):
 
 def wait_for_run(command, kernel, wait=False, poll_seconds=30, timeout=43200):
     deadline = time.monotonic() + timeout
-    while True:
+    start_time = time.monotonic()
+    try:
+        from rich.console import Console
+        from rich.progress import Progress, SpinnerColumn, TextColumn
+        has_rich = True
+    except ImportError:
+        has_rich = False
+
+    def _poll_once():
         output = call_kaggle(command, ["kernels", "status", kernel])
         match = re.search(r'has status\s+[\"\x27]?([\w.]+)', output, re.I)
         status = match.group(1).split(".")[-1].lower() if match else ""
-        print(f"Kaggle: {status or output}", flush=True)
-        if status in ("complete", "completed", "error", "failed", "cancelled", "canceled"):
-            if status not in ("complete", "completed"):
-                print("Lượt Kaggle bị lỗi/dừng; sẽ thử lấy artifact từng phần đã được Kaggle lưu.")
-            return status
-        if status not in ("running", "queued"):
-            raise RuntimeError("Không đọc được trạng thái Kaggle; chưa tải để tránh lấy nhầm lượt cũ.")
-        if not wait:
-            raise RuntimeError("Kaggle đang chạy. Thêm --wait để tự chờ và tải khi lượt đã lưu kết thúc.")
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise RuntimeError("Hết thời gian chờ; chạy lại pull để tiếp tục theo dõi.")
-        time.sleep(min(poll_seconds, remaining))
+        return status, output
+
+    if not wait or not has_rich:
+        while True:
+            status, output = _poll_once()
+            print(f"Kaggle: {status or output}", flush=True)
+            if status in ("complete", "completed", "error", "failed", "cancelled", "canceled"):
+                if status not in ("complete", "completed"):
+                    print("Lượt Kaggle bị lỗi/dừng; sẽ thử lấy artifact từng phần đã được Kaggle lưu.")
+                return status
+            if status not in ("running", "queued"):
+                raise RuntimeError("Không đọc được trạng thái Kaggle; chưa tải để tránh lấy nhầm lượt cũ.")
+            if not wait:
+                raise RuntimeError("Kaggle đang chạy. Thêm --wait để tự chờ và tải khi lượt đã lưu kết thúc.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("Hết thời gian chờ; chạy lại pull để tiếp tục theo dõi.")
+            time.sleep(min(poll_seconds, remaining))
+
+    console = Console()
+    with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console) as progress:
+        task = progress.add_task(f"[yellow]Đang kiểm tra trạng thái {kernel}...", total=None)
+        while True:
+            status, output = _poll_once()
+            elapsed = int(time.monotonic() - start_time)
+            mins, secs = divmod(elapsed, 60)
+            elapsed_str = f"{mins}m {secs}s"
+            progress.update(task, description=f"[cyan]{kernel}[/] | Trạng thái: [bold yellow]{status or output}[/] | Đã chờ: [green]{elapsed_str}[/]")
+            if status in ("complete", "completed", "error", "failed", "cancelled", "canceled"):
+                if status not in ("complete", "completed"):
+                    console.print(f"[yellow]Lượt Kaggle kết thúc với trạng thái '{status}'; sẽ thử lấy artifact từng phần đã lưu.[/]")
+                else:
+                    console.print(f"[bold green]✔ Kaggle đã chạy hoàn tất sau {elapsed_str}! Đang kéo kết quả về...[/]")
+                return status
+            if status not in ("running", "queued"):
+                raise RuntimeError("Không đọc được trạng thái Kaggle; chưa tải để tránh lấy nhầm lượt cũ.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("Hết thời gian chờ; chạy lại pull để tiếp tục theo dõi.")
+            time.sleep(min(poll_seconds, remaining))
 
 
 def select_archive(artifacts, run_name=None):
@@ -155,9 +202,29 @@ def extract_run(source, destination):
 def import_results(source, session, results_dir, kernel=None):
     run_dir = Path(session) / "run"
     table = extract_run(source, run_dir)
+    suite_cfg = json.loads((run_dir / "suite_config.json").read_text(encoding="utf-8"))
+    selected = suite_cfg.get("datasets", [])
+    ds_tag = "all_4" if len(selected) == 4 else ("_".join(selected) or "unknown")
+    stamp = Path(session).name
+    tagged_session = Path(results_dir) / "kaggle" / ds_tag / stamp
+    tagged_session.parent.mkdir(parents=True, exist_ok=True)
+    if tagged_session != Path(session) and not tagged_session.exists():
+        Path(session).replace(tagged_session)
+        session = tagged_session
+        run_dir = session / "run"
+        source = session / "artifacts" / Path(source).name
+
+    for ds_name in selected:
+        ds_src = run_dir / ds_name
+        if ds_src.is_dir():
+            ds_dest = Path(results_dir) / "datasets" / ds_name / stamp
+            ds_dest.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(ds_src, ds_dest, dirs_exist_ok=True)
+
     for name in ("table_results.json", "dataset_metrics.csv", "suite_metrics.json", "all_predictions.csv", "unclassified_sources.csv"):
         atomic_bytes(Path(results_dir) / name, (run_dir / name).read_bytes())
-    write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "downloaded_at": datetime.now().astimezone().isoformat(),
+    write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "datasets": selected,
+                                                "downloaded_at": datetime.now().astimezone().isoformat(),
                                                 "run_dir": str(run_dir.resolve()), "archive": str(Path(source).resolve()),
                                                 "pipeline_status": table["status"]})
     print_result_table(table)
@@ -166,7 +233,10 @@ def import_results(source, session, results_dir, kernel=None):
     for name in ("table_results.json", "dataset_metrics.csv", "all_predictions.csv", "suite_metrics.json", "unclassified_sources.csv", "latest.json"):
         path = Path(results_dir) / name
         print(f"  |- {name} ({path.stat().st_size:,} B)")
-    print(f"  `- kaggle/{Path(session).name}/")
+    print(f"  |- datasets/")
+    for ds_name in selected:
+        print(f"  |    `- {ds_name}/{stamp}/   (Kết quả riêng của {ds_name})")
+    print(f"  `- kaggle/{ds_tag}/{stamp}/")
     print("       |- artifacts/   ZIP gốc tải từ Kaggle")
     print("       `- run/         Kết quả đầy đủ: query, slice, dự đoán, lỗi và log")
     print("\nĐÃ LƯU KẾT QUẢ VỀ MÁY:", run_dir.resolve())
@@ -175,13 +245,138 @@ def import_results(source, session, results_dir, kernel=None):
     return run_dir
 
 
+def _prompt_if_missing(value, label, secret=False):
+    if value:
+        return value
+    if not sys.stdin.isatty():
+        raise ValueError(f"Thiếu {label}. Truyền trực tiếp qua tham số dòng lệnh.")
+    if secret:
+        import getpass
+        return getpass.getpass(f"{label}: ")
+    return input(f"{label}: ")
+
+
+def _handle_auth(args):
+    cfg = load_config().get("kaggle", {})
+    default_user = cfg.get("username") if cfg.get("username") and not str(cfg.get("username")).startswith("YOUR_") else None
+    username = args.username or (input(f"Kaggle username [{default_user}]: ").strip() or default_user if default_user and sys.stdin.isatty() else _prompt_if_missing(None, "Kaggle username"))
+    key = _prompt_if_missing(args.key, "Kaggle API token (KAGGLE_KEY / KGAT_...)", secret=True)
+    saved = setup_auth(username, key)
+    print(f"Đã cấu hình Kaggle thành công cho: {saved['kaggle']['username']}")
+    print("Đã đồng bộ config.json và ~/.kaggle/kaggle.json (0600).")
+    return 0
+
+
+def _handle_config(args):
+    kernel = normalize_kernel(args.kernel) if args.kernel else None
+    if any(v is not None for v in (kernel, args.bundle_dataset, args.checkpoint_dataset)):
+        cfg = update_kaggle_config(kernel=kernel, bundle_dataset=args.bundle_dataset,
+                                   checkpoint_dataset=args.checkpoint_dataset)
+    else:
+        cfg = load_config()
+    kcfg = dict(cfg.get("kaggle", {}))
+    if kcfg.get("key"):
+        kcfg["key"] = kcfg["key"][:6] + "..." if len(kcfg["key"]) > 6 else "***"
+    print(json.dumps({"kaggle": kcfg}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _handle_push(args, results_dir):
+    config_path = results_dir / "kaggle/connection.json"
+    kernel = resolve_kernel(args.kernel, config_path)
+    if not kernel:
+        raise ValueError("Chưa có kernel. Chạy: python cli.py auth hoặc python cli.py config --kernel owner/notebook")
+    kernel = normalize_kernel(kernel)
+    cfg = load_config()
+    ckpt_ds = "" if getattr(args, "no_checkpoint", False) else args.checkpoint_dataset
+    if ckpt_ds is None:
+        saved_ckpt = cfg.get("kaggle", {}).get("checkpoint_dataset", "")
+        if saved_ckpt and not saved_ckpt.startswith("YOUR_"):
+            ckpt_ds = saved_ckpt
+    extra_datasets = [ckpt_ds] if args.auto_resume and ckpt_ds else None
+    patch_info = configure_notebook(
+        datasets=args.datasets,
+        run_label=args.run_label,
+        checkpoint_dataset=ckpt_ds,
+        auto_resume=args.auto_resume if args.auto_resume is not None else None,
+        limit=args.limit,
+        clear_limit=args.clear_limit,
+    )
+    meta = sync_kernel_metadata(cfg, kernel_override=kernel, extra_datasets=extra_datasets)
+    print("Đã cập nhật cấu hình notebook:", json.dumps(patch_info, ensure_ascii=False))
+    print("Kernel:", meta["id"], "| Datasets gắn sẵn:", meta["dataset_sources"] or ["(chưa gắn)"])
+    if args.dry_run:
+        print("Dry-run: chưa đẩy lên Kaggle.")
+        return 0
+    out = push_notebook(kaggle_command(), cfg)
+    if out:
+        print(out)
+    write_json(config_path, {"kernel": kernel})
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        kaggle_url = f"https://www.kaggle.com/code/{kernel}"
+        Console().print(Panel(
+            f"[bold green]1.[/] Mở notebook: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
+            f"[bold green]2.[/] Kiểm tra cột phải: [bold yellow]GPU T4 x2[/] và [bold green]Internet: On[/]\n"
+            f"[bold green]3.[/] Bấm [bold]Save Version → Save & Run All[/] (hoặc dùng chế độ đợi bên dưới)",
+            title="[bold cyan]HƯỚNG DẪN CHẠY TRÊN KAGGLE[/]", box=box.ROUNDED, border_style="cyan",
+        ))
+    except ImportError:
+        print("\nBước tiếp theo trên Kaggle:")
+        print(f"  1. Mở https://www.kaggle.com/code/{kernel}")
+        print("  2. Chọn GPU T4 x2 và bật Internet.")
+        print("  3. Chọn Save Version -> Save & Run All, rồi trên máy chạy: python cli.py pull --wait")
+    return 0
+
+
+def _handle_status(args, results_dir):
+    config_path = results_dir / "kaggle/connection.json"
+    value = resolve_kernel(args.kernel, config_path)
+    if not value:
+        raise ValueError("Chưa có kernel. Dùng: python cli.py status --kernel owner/notebook")
+    kernel = normalize_kernel(value)
+    out = call_kaggle(kaggle_command(), ["kernels", "status", kernel])
+    print(out)
+    return 0
+
+
 def main(argv=None):
     # Vietnamese output also works when redirected from Windows terminals.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", required=False)
+
+    commands.add_parser("repl", help="Mở giao diện menu tương tác (mặc định khi chạy không tham số)")
+
+    auth = commands.add_parser("auth", help="Lưu tài khoản và API token Kaggle vào config.json và ~/.kaggle")
+    auth.add_argument("--username", help="Kaggle username")
+    auth.add_argument("--key", help="Kaggle API token")
+
+    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset")
+    cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
+    cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
+    cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
+
+    push = commands.add_parser("push", help="Cấu hình tập dataset/checkpoint trong notebook và đẩy lên Kaggle")
+    push.add_argument("--kernel", help="owner/notebook (mặc định lấy từ config.json)")
+    push.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, help="Chọn 1 hoặc nhiều tập: sven reposvul formai primevul")
+    push.add_argument("--run-label", help="Tên lượt chạy (mặc định tự đặt theo --datasets)")
+    push.add_argument("--checkpoint-dataset", help="Dataset Kaggle tự đẩy checkpoint (owner/slug)")
+    push.add_argument("--no-checkpoint", action="store_true", help="Tắt đẩy checkpoint lên Kaggle Dataset (CHECKPOINT_DATASET = None)")
+    push.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=None, help="Bật/tắt AUTO_RESUME từ checkpoint gắn vào")
+    push.add_argument("--limit", type=int, help="Giới hạn số mẫu test thử mỗi dataset")
+    push.add_argument("--clear-limit", action="store_true", help="Đặt lại LIMIT = None (chạy toàn bộ)")
+    push.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật file notebook/metadata, chưa push")
+    push.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    status_cmd = commands.add_parser("status", help="Xem trạng thái kernel trên Kaggle")
+    status_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
+    status_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
     pull = commands.add_parser("pull", help="Kéo Output Kaggle về máy và hiện bảng kết quả")
     source = pull.add_mutually_exclusive_group()
     source.add_argument("--kernel", help="owner/notebook[/version] hoặc URL Kaggle; chỉ cần nhập lần đầu")
@@ -191,20 +386,47 @@ def main(argv=None):
     pull.add_argument("--timeout", type=float, default=43200, help="Thời gian chờ tối đa, giây")
     pull.add_argument("--run-name", help="Chọn thư mục lượt chạy khi Output chứa nhiều _export.zip")
     pull.add_argument("--results-dir", type=Path, default=ROOT / "results")
-    args = parser.parse_args(argv)
-    if not 1 <= args.poll_seconds <= 60 or args.timeout <= 0:
-        parser.error("poll-seconds phải từ 1 đến 60; timeout phải lớn hơn 0.")
+
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
+    args = parser.parse_args(raw_argv)
     try:
+        if not raw_argv or args.command == "repl":
+            from src.kaggle_repl import run_repl
+            results_dir = (ROOT / "results").resolve()
+            handlers = {
+                "normalize_kernel": normalize_kernel,
+                "setup_datasets": lambda: ensure_kaggle_datasets(kaggle_command()),
+                "push": lambda datasets, auto_resume=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
+                    argparse.Namespace(kernel=None, datasets=datasets, run_label=None, checkpoint_dataset=None,
+                                       no_checkpoint=False, auto_resume=auto_resume, limit=limit,
+                                       clear_limit=clear_limit, dry_run=dry_run),
+                    results_dir,
+                ),
+                "status": lambda: _handle_status(argparse.Namespace(kernel=None), results_dir),
+                "pull": lambda wait=True: main(["pull", *(["--wait"] if wait else []), "--poll-seconds", "15"]),
+                "pull_zip": lambda path: main(["pull", "--from-zip", str(path)]),
+            }
+            return run_repl(handlers, results_dir)
+        if args.command == "auth":
+            return _handle_auth(args)
+        if args.command == "config":
+            return _handle_config(args)
+        if args.command == "push":
+            return _handle_push(args, args.results_dir.resolve())
+        if args.command == "status":
+            return _handle_status(args, args.results_dir.resolve())
+
+        if not 1 <= args.poll_seconds <= 60 or args.timeout <= 0:
+            parser.error("poll-seconds phải từ 1 đến 60; timeout phải lớn hơn 0.")
         results_dir = args.results_dir.resolve()
         config_path = results_dir / "kaggle/connection.json"
         kernel = None
         if not args.from_zip:
-            saved = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
-            value = args.kernel or os.environ.get("KAGGLE_KERNEL") or saved.get("kernel")
+            value = resolve_kernel(args.kernel, config_path)
             if not value and sys.stdin.isatty():
                 value = input("Notebook Kaggle (owner/notebook hoặc URL): ")
             if not value:
-                raise ValueError("Lần đầu dùng: python cli.py pull --kernel owner/notebook --wait")
+                raise ValueError("Lần đầu dùng: python cli.py pull --kernel owner/notebook --wait (hoặc chạy python cli.py auth)")
             kernel = normalize_kernel(value)
             command = kaggle_command()
             wait_for_run(command, kernel, args.wait, args.poll_seconds, args.timeout)
@@ -218,7 +440,12 @@ def main(argv=None):
             shutil.copyfile(original, archive)
         else:
             print(f"\nKÉO DỮ LIỆU KAGGLE (Pull Results)\nNguồn: {kernel}\nThư mục: {artifacts}", flush=True)
-            output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
+            try:
+                output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
+            except RuntimeError as error:
+                if "--file-pattern" not in str(error):
+                    raise
+                output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
             if output:
                 print(output)
             archive = select_archive(artifacts, args.run_name)
@@ -227,7 +454,7 @@ def main(argv=None):
             write_json(config_path, {"kernel": kernel})
         return 0
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, zipfile.BadZipFile) as error:
-        print(f"Không thể lấy kết quả: {error}", file=sys.stderr)
+        print(f"Thao tác thất bại: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Đã dừng chờ/tải; có thể chạy lại pull.", file=sys.stderr)

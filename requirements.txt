@@ -2,3 +2,5 @@
 kaggle>=2.2.5,<3
 # Kaggle cần six; bản python-dateutil mới có thể không tự cài thư viện này.
 six>=1.17,<2
+# Giao diện REPL đẹp trong terminal (tùy chọn, có fallback nếu thiếu).
+rich>=13

@@ -1,0 +1,9 @@
+{
+  "kaggle": {
+    "username": "YOUR_KAGGLE_USERNAME",
+    "key": "YOUR_KAGGLE_API_TOKEN",
+    "kernel": "YOUR_KAGGLE_USERNAME/llmxcpg-detector",
+    "bundle_dataset": "YOUR_KAGGLE_USERNAME/llmxcpg-test-data",
+    "checkpoint_dataset": "YOUR_KAGGLE_USERNAME/llmxcpg-checkpoints"
+  }
+}
