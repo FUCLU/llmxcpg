@@ -1,39 +1,19 @@
-# Dataset của bản đóng gói LLMxCPG
+# Dataset TEST và code chạy trên Kaggle
 
-Các file dưới đây được đưa trực tiếp vào GitHub repo; không phải Git LFS pointer hoặc link tải thay thế. SHA256, số bản ghi và dung lượng nằm trong [`dataset_manifest.json`](dataset_manifest.json).
+`llmxcpg_full_pipeline_bundle.zip` là ZIP Input đã kiểm tra checksum, chứa đủ code Q/Joern/D, prompt, nhãn TEST, metadata nguồn và code C/C++ cần cho lượt chạy mặc định.
 
-| File JSON | Số bản ghi | Vai trò |
-|---|---:|---|
-| `sven_test.json` | 254 | TEST tham chiếu |
-| `reposvul_test.json` | 120 | TEST, có code nguồn nhúng |
-| `formai_test.json` | 383 | TEST tham chiếu |
-| `primevul_test.json` | 80 | TEST tham chiếu |
-| `pkco_test.json` | 138 | TEST tham chiếu, chưa đủ mapping nguồn cho full pipeline |
-| `formai_query_generation.json` | 10.324 | Dữ liệu query-generation gốc |
-| `primevul_query_generation.json` | 2.620 | Dữ liệu query-generation gốc |
-| `llmxcpg_query_train.json` | 1.072 | Dữ liệu fine-tune Q gốc |
-| `llmxcpg_detect_train.json` | 2.389 | Dữ liệu fine-tune D gốc |
+| Dataset | Bản ghi nguồn | TEST slice tham chiếu |
+|---|---:|---:|
+| SVEN | 41 | 254 |
+| ReposVul | 120 | 120 |
+| FormAI | 96 | 383 |
+| PrimeVul | 12 | 80 |
+| Tổng | 269 | 837 |
 
-Các JSON gốc được giữ nguyên bytes. Notebook full pipeline mặc định chỉ dùng TEST SVEN, ReposVul, FormAI, PrimeVul; không trộn dữ liệu train hoặc query-generation vào đánh giá.
+Bên trong ZIP có `data/*_test.json`, `data/test_sources/`, `test_source_manifest.json`, `test_dataset_inventory.json` và `bundle_manifest.json` với SHA256. Đây là dataset thực, không phải link tải hoặc Git LFS pointer. Notebook kiểm tra checksum trước khi giải nén code.
 
-## Mã nguồn gốc
+Nguồn SVEN, FormAI, PrimeVul được chọn từ archive công bố tại `QCRI/LLMxCPG-Code`, revision `47e15c9ba41366068133c38f83d719345cf2a59c`; ReposVul lấy code nhúng từ TEST. Giữ nguyên 3 bản ghi mâu thuẫn nhãn của ReposVul và báo thêm metrics khi loại chúng.
 
-[`upstream/all_source_code.zip`](upstream/all_source_code.zip) là archive công bố từ [QCRI/LLMxCPG-Code](https://huggingface.co/datasets/QCRI/LLMxCPG-Code), gồm 15.349 ZIP members, 15.663.727 bytes. File [`all_source_code.metadata.json`](upstream/all_source_code.metadata.json) lưu URL ghim revision, SHA256 và dung lượng:
+Lượt full này đánh giá toàn bộ TEST hiện có của 4 bộ, không phải toàn bộ corpus trong paper. PKCO chưa đủ mapping nguồn. Dữ liệu train/query-generation không được đưa vào để bù mẫu. Số slice mới và kết quả thực tế phụ thuộc Q/Joern/D; metrics tính theo bản ghi nguồn.
 
-- Revision: `47e15c9ba41366068133c38f83d719345cf2a59c`.
-- SHA256: `66c1cdab5064d9dd11e2f1aaafb8721ad0607aa6be95715cf35d0d2985d6909a`.
-
-Builder chọn đúng các nguồn tham chiếu trong TEST SVEN, FormAI, PrimeVul từ archive; ReposVul lấy trường code nhúng của từng bản ghi. Tổng cộng 269 bản ghi nguồn tương ứng 837 TEST slice tham chiếu. Giữ nguyên các bản ghi mâu thuẫn nhãn, đánh dấu và báo metrics riêng khi loại chúng.
-
-Các slice mới thực tế còn tùy query và Joern. Không coi dữ liệu prepared slice là code nguồn mới, không tự lấy mẫu train để lấp chỗ thiếu, không đưa PKCO vào full pipeline khi chưa có mapping nguồn.
-
-## Kiểm tra và build lại
-
-Từ root repo:
-
-```bash
-python -m reproduction.verify_datasets
-python kaggle/build_full_pipeline.py
-```
-
-Lệnh đầu kiểm tra toàn bộ JSON theo manifest cùng checksum/CRC của archive nguồn. Lệnh sau dùng archive đã có trong repo, không cần thư mục `tmp/` trên máy người đóng gói. ZIP Input xuất ra chỉ chứa dữ liệu và code cần cho lượt full TEST mặc định.
+Tạo Kaggle Dataset từ ZIP này rồi Add Input vào notebook trong `notebooks/`. Người chạy không cần thêm các thư mục source/cache từ máy người đóng gói. Checkpoint Q/D được notebook tải riêng từ Hugging Face theo revision đã ghim.

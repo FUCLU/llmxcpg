@@ -1,1 +1,0 @@
-"""Published-checkpoint evaluation."""

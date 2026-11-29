@@ -1,5 +1,4 @@
-numpy
-scikit-learn
-tqdm
-jsonlines
-unsloth
+# Chỉ dùng trên máy cá nhân để tải Output; không cần torch/transformers.
+kaggle>=2.2.5,<3
+# Kaggle cần six; bản python-dateutil mới có thể không tự cài thư viện này.
+six>=1.17,<2

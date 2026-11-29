@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from reproduction.artifact_io import write_json
+from src.artifact_io import write_json
 
 
 def result_table(metrics):

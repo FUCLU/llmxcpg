@@ -1,9 +1,0 @@
-{
-  "repo_id": "QCRI/LLMxCPG-Code",
-  "repo_type": "dataset",
-  "revision": "47e15c9ba41366068133c38f83d719345cf2a59c",
-  "url": "https://huggingface.co/datasets/QCRI/LLMxCPG-Code/resolve/47e15c9ba41366068133c38f83d719345cf2a59c/all_source_code.zip",
-  "sha256": "66c1cdab5064d9dd11e2f1aaafb8721ad0607aa6be95715cf35d0d2985d6909a",
-  "bytes": 15663727,
-  "zip_members": 15349
-}

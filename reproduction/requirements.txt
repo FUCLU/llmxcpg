@@ -1,8 +1,0 @@
-# Versions recorded in the user's successful D inference/export run, 2026-11-13.
-# Q/Joern integration still needs the real Kaggle run; torch is supplied by Kaggle.
-transformers==5.20.2
-peft==0.21.2
-accelerate==1.15.0
-bitsandbytes==0.50.2
-huggingface_hub==1.33.0
-sentencepiece

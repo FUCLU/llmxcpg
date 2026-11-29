@@ -13,8 +13,8 @@ import time
 from urllib.parse import urlparse
 import zipfile
 
-from reproduction.artifact_io import atomic_bytes, write_json, verify_checkpoint
-from reproduction.result_report import print_result_table, save_result_table
+from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
+from src.result_report import print_result_table, save_result_table
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATTERN = r"(^|/)([^/]+_(export|summary)\.zip|checkpoint_latest\.zip|llmxcpg_download\.json)$"
@@ -45,7 +45,7 @@ def kaggle_command():
     command = shutil.which("kaggle")
     if command:
         return [command]
-    raise RuntimeError("Chưa có Kaggle CLI. Chạy: python -m pip install -r kaggle/requirements-local.txt")
+    raise RuntimeError("Chưa có Kaggle CLI. Chạy: python -m pip install -r requirements.txt")
 
 
 def call_kaggle(command, arguments):
@@ -145,7 +145,7 @@ def extract_run(source, destination):
         if "checkpoint_manifest.json" in names:
             verify_checkpoint(source)
         # Validate report fields before extraction or updating the latest local results.
-        from reproduction.result_report import result_table
+        from src.result_report import result_table
         result_table(metrics)
         destination.mkdir(parents=True, exist_ok=False)
         archive.extractall(destination)
