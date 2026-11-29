@@ -56,7 +56,7 @@ def _render_dashboard(console, results_dir: Path) -> None:
         print("1. Đăng nhập & cấu hình Kaggle\n"
               "2. Chạy Dataset trên Kaggle (Tự đẩy data + Push -> Đợi -> Kéo về)\n"
               "3. Tiếp tục theo dõi & kéo kết quả (nếu đã Push trước đó)\n"
-              "4. Xem bảng kết quả gần nhất\n0. Thoát")
+              "4. Xem bảng kết quả gần nhất\n5. Reset tài khoản\n0. Thoát")
         return
 
     status_table = Table.grid(padding=(0, 2))
@@ -79,8 +79,10 @@ def _render_dashboard(console, results_dir: Path) -> None:
     menu.add_row("2", "Chạy Dataset trên Kaggle", "Tự kiểm tra data -> Push Notebook -> Đợi xong tự kéo về")
     menu.add_row("3", "Tiếp tục theo dõi & kéo về", "Dùng khi đã Push từ trước hoặc lỡ tắt terminal")
     menu.add_row("4", "Xem kết quả gần nhất", "Hiện lại bảng Precision / Recall / F1 / Coverage đã tải")
+    menu.add_row("5", "Reset tài khoản", "Xóa token & cấu hình Kaggle về trạng thái chưa thiết lập")
     menu.add_row("0", "Thoát", "Đóng REPL")
     console.print(menu)
+    console.print("[dim]Lệnh nhanh: [bold]clear[/] (xóa màn hình) • [bold]help[/] (xem hướng dẫn chi tiết) • [bold]0[/] (thoát)[/]")
 
 
 def _render_dataset_picker(console) -> None:
@@ -121,6 +123,25 @@ def _ask_yes_no(prompt_text: str, default: bool = False) -> bool:
     return raw in ("y", "yes", "1", "true")
 
 
+def _show_help(console) -> None:
+    lines = [
+        "• Phím 1 (auth): Nhập username & API token Kaggle. Tự tạo config.json, ~/.kaggle/kaggle.json và điền sẵn tên Kernel + Dataset.",
+        "• Phím 2 (push): Chọn 1 hoặc nhiều tập (primevul/sven/formai/reposvul), tự upload gói dữ liệu nếu chưa có, tạm chèn token vào notebook private để đẩy lên Kaggle, rồi tự xóa token ở máy và tùy chọn đợi kéo kết quả về.",
+        "• Phím 3 (pull): Theo dõi tiến độ lượt đang chạy trên Kaggle và tự tải _export.zip về results/datasets/<dataset>/<ngay_gio>/.",
+        "• Phím 4 (results): Hiển thị lại bảng Precision / Recall / F1 / Accuracy / Coverage gần nhất.",
+        "• Phím 5 (reset): Xóa sạch token, config.json, connection.json và đưa kernel-metadata.json về mặc định.",
+        "• Lệnh nhanh: 'clear' / 'cls' để xóa màn hình; 'help' / '?' để xem hướng dẫn này; '0' / 'q' để thoát.",
+        "• Dòng lệnh trực tiếp: python cli.py [auth | config | push | status | pull | reset | --help]",
+    ]
+    if HAS_RICH and console is not None:
+        console.print(Panel("\n".join(lines), title="[bold cyan]HƯỚNG DẪN CÁC TÙY CHỌN REPL & CLI[/]",
+                            border_style="cyan", box=box.ROUNDED))
+    else:
+        print("\n=== HƯỚNG DẪN ===")
+        for item in lines:
+            print(item)
+
+
 def _show_latest_results(results_dir: Path) -> None:
     table_path = results_dir / "table_results.json"
     if not table_path.is_file():
@@ -135,10 +156,20 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
     console = Console() if HAS_RICH else None
     while True:
         _render_dashboard(console, results_dir)
-        choice = _ask("Chọn thao tác", default="0").strip()
+        choice = _ask("Chọn thao tác", default="0").strip().lower()
         if choice in ("0", "q", "exit", "quit"):
             print("Tạm biệt!")
             return 0
+        if choice in ("clear", "cls", "c"):
+            if HAS_RICH and console is not None:
+                console.clear()
+            else:
+                import os
+                os.system("cls" if os.name == "nt" else "clear")
+            continue
+        if choice in ("help", "h", "?"):
+            _show_help(console)
+            continue
         try:
             if choice == "1":
                 cfg = load_config().get("kaggle", {})
@@ -175,8 +206,12 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                 handlers["pull"](wait=True)
             elif choice == "4":
                 _show_latest_results(results_dir)
+            elif choice == "5":
+                if _ask_yes_no("Xóa tài khoản & cấu hình Kaggle hiện tại để về trạng thái chưa thiết lập?", default=False):
+                    handlers["reset"]()
+                    print("Đã reset: tài khoản & cấu hình Kaggle đã trở về mặc định.")
             else:
-                print("Lựa chọn không hợp lệ. Chọn từ 0 đến 4.")
+                print("Lựa chọn không hợp lệ. Chọn từ 0 đến 5.")
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
             print(f"Lỗi: {error}", file=sys.stderr)
         except KeyboardInterrupt:

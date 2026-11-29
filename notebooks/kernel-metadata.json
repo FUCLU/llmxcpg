@@ -1,6 +1,6 @@
 {
-  "id": "luhngfuc/llmxcpg-full-pipeline",
-  "title": "llmxcpg-full-pipeline",
+  "id": "YOUR_KAGGLE_USERNAME/llmxcpg-detector",
+  "title": "llmxcpg-detector",
   "code_file": "llmxcpg_full_pipeline.ipynb",
   "language": "python",
   "kernel_type": "notebook",

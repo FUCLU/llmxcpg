@@ -79,6 +79,25 @@ def setup_auth(username: str, key: str) -> dict:
     return cfg
 
 
+def reset_auth() -> None:
+    """Clear saved Kaggle credentials, connection cache, and reset kernel metadata."""
+    for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json"):
+        try:
+            if path.is_file():
+                path.unlink()
+        except OSError:
+            pass
+    for name in ("kaggle.json", "access_token"):
+        try:
+            target = Path.home() / ".kaggle" / name
+            if target.is_file():
+                target.unlink()
+        except OSError:
+            pass
+    set_notebook_token(None)
+    sync_kernel_metadata({})
+
+
 def update_kaggle_config(kernel: str | None = None, bundle_dataset: str | None = None,
                          checkpoint_dataset: str | None = None) -> dict:
     """Update saved kernel and dataset settings in config.json."""
@@ -97,6 +116,25 @@ def update_kaggle_config(kernel: str | None = None, bundle_dataset: str | None =
     save_config(cfg)
     sync_kernel_metadata(cfg)
     return cfg
+
+
+def reset_auth() -> None:
+    """Clear saved Kaggle credentials, connection cache, and reset kernel metadata."""
+    for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json"):
+        try:
+            if path.is_file():
+                path.unlink()
+        except OSError:
+            pass
+    for name in ("kaggle.json", "access_token"):
+        try:
+            target = Path.home() / ".kaggle" / name
+            if target.is_file():
+                target.unlink()
+        except OSError:
+            pass
+    set_notebook_token(None)
+    sync_kernel_metadata({})
 
 
 def resolve_kernel(cli_kernel: str | None = None, connection_path: Path | None = None) -> str | None:

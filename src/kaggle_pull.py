@@ -16,7 +16,7 @@ import zipfile
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
 from src.kaggle_bridge import (
     VALID_DATASETS, configure_notebook, ensure_kaggle_datasets, kaggle_env,
-    load_config, push_notebook, resolve_kernel, setup_auth,
+    load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
     sync_kernel_metadata, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
@@ -356,6 +356,8 @@ def main(argv=None):
     auth.add_argument("--username", help="Kaggle username")
     auth.add_argument("--key", help="Kaggle API token")
 
+    commands.add_parser("reset", help="Xóa tài khoản & cấu hình Kaggle đã lưu, đưa về trạng thái chưa thiết lập")
+
     cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset")
     cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
     cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
@@ -395,6 +397,7 @@ def main(argv=None):
             results_dir = (ROOT / "results").resolve()
             handlers = {
                 "normalize_kernel": normalize_kernel,
+                "reset": reset_auth,
                 "setup_datasets": lambda: ensure_kaggle_datasets(kaggle_command()),
                 "push": lambda datasets, auto_resume=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
                     argparse.Namespace(kernel=None, datasets=datasets, run_label=None, checkpoint_dataset=None,
@@ -409,6 +412,10 @@ def main(argv=None):
             return run_repl(handlers, results_dir)
         if args.command == "auth":
             return _handle_auth(args)
+        if args.command == "reset":
+            reset_auth()
+            print("Đã xóa cấu hình Kaggle; trạng thái trở về chưa thiết lập tài khoản.")
+            return 0
         if args.command == "config":
             return _handle_config(args)
         if args.command == "push":
