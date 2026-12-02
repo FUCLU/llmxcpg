@@ -70,7 +70,7 @@ def setup_auth(username: str, key: str) -> dict:
     kcfg["key"] = key
     kcfg.setdefault("kernel", f"{username}/llmxcpg-detector")
     if not kcfg.get("bundle_dataset") or str(kcfg.get("bundle_dataset")).startswith("YOUR_"):
-        kcfg["bundle_dataset"] = f"{username}/llmxcpg-test-data"
+        kcfg["bundle_dataset"] = f"{username}/llmxcpg-dataset"
     if not kcfg.get("checkpoint_dataset") or str(kcfg.get("checkpoint_dataset")).startswith("YOUR_"):
         kcfg["checkpoint_dataset"] = f"{username}/llmxcpg-checkpoints"
     save_config(cfg)
@@ -327,7 +327,7 @@ def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None) -> dict:
     if user and not user.startswith("YOUR_"):
         changed = False
         if not kcfg.get("bundle_dataset") or str(kcfg.get("bundle_dataset")).startswith("YOUR_"):
-            kcfg["bundle_dataset"] = f"{user}/llmxcpg-test-data"
+            kcfg["bundle_dataset"] = f"{user}/llmxcpg-dataset"
             changed = True
         if not kcfg.get("checkpoint_dataset") or str(kcfg.get("checkpoint_dataset")).startswith("YOUR_"):
             kcfg["checkpoint_dataset"] = f"{user}/llmxcpg-checkpoints"

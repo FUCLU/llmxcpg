@@ -206,7 +206,7 @@ def import_results(source, session, results_dir, kernel=None):
     selected = suite_cfg.get("datasets", [])
     ds_tag = "all_4" if len(selected) == 4 else ("_".join(selected) or "unknown")
     stamp = Path(session).name
-    tagged_session = Path(results_dir) / "kaggle" / ds_tag / stamp
+    tagged_session = Path(results_dir) / "kaggle" / f"{stamp}_{ds_tag}"
     tagged_session.parent.mkdir(parents=True, exist_ok=True)
     if tagged_session != Path(session) and not tagged_session.exists():
         Path(session).replace(tagged_session)
@@ -221,25 +221,35 @@ def import_results(source, session, results_dir, kernel=None):
             ds_dest.mkdir(parents=True, exist_ok=True)
             shutil.copytree(ds_src, ds_dest, dirs_exist_ok=True)
 
-    for name in ("table_results.json", "dataset_metrics.csv", "suite_metrics.json", "all_predictions.csv", "unclassified_sources.csv"):
-        atomic_bytes(Path(results_dir) / name, (run_dir / name).read_bytes())
     write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "datasets": selected,
                                                 "downloaded_at": datetime.now().astimezone().isoformat(),
                                                 "run_dir": str(run_dir.resolve()), "archive": str(Path(source).resolve()),
                                                 "pipeline_status": table["status"]})
     print_result_table(table)
-    print("\nCẤU TRÚC KẾT QUẢ ĐÃ LẤY VỀ MÁY")
-    print(str(Path(results_dir).resolve()))
-    for name in ("table_results.json", "dataset_metrics.csv", "all_predictions.csv", "suite_metrics.json", "unclassified_sources.csv", "latest.json"):
-        path = Path(results_dir) / name
-        print(f"  |- {name} ({path.stat().st_size:,} B)")
-    print(f"  |- datasets/")
-    for ds_name in selected:
-        print(f"  |    `- {ds_name}/{stamp}/   (Kết quả riêng của {ds_name})")
-    print(f"  `- kaggle/{ds_tag}/{stamp}/")
-    print("       |- artifacts/   ZIP gốc tải từ Kaggle")
-    print("       `- run/         Kết quả đầy đủ: query, slice, dự đoán, lỗi và log")
-    print("\nĐÃ LƯU KẾT QUẢ VỀ MÁY:", run_dir.resolve())
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        from rich.tree import Tree
+        now_str = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        root_tree = Tree(f"[bold cyan]{Path(results_dir).resolve()}[/] [dim]• Thu hoạch lúc: {now_str}[/]")
+        root_tree.add("[bold green]latest.json[/] [dim](Con trỏ tới lần chạy gần nhất)[/]")
+        ds_branch = root_tree.add("[bold yellow]datasets/[/] [dim]• Tách riêng theo từng bộ dữ liệu & thời gian[/]")
+        for ds_name in selected:
+            ds_branch.add(f"[white]{ds_name}/{stamp}/[/]")
+        kg_branch = root_tree.add(f"[bold cyan]kaggle/{stamp}_{ds_tag}/[/]")
+        kg_branch.add("[white]artifacts/[/] [dim](ZIP gốc tải từ Kaggle)[/]")
+        kg_branch.add("[white]run/[/] [dim](table_results.json, CSV, query, slice và log)[/]")
+        Console().print(Panel(root_tree, title="[bold green]CẤU TRÚC KẾT QUẢ THU HOẠCH TỪ KAGGLE[/]", box=box.ROUNDED, border_style="green"))
+    except ImportError:
+        print("\nCẤU TRÚC KẾT QUẢ ĐÃ LẤY VỀ MÁY")
+        print(str(Path(results_dir).resolve()))
+        print("  |- latest.json")
+        print("  |- datasets/")
+        for ds_name in selected:
+            print(f"  |    `- {ds_name}/{stamp}/")
+        print(f"  `- kaggle/{stamp}_{ds_tag}/")
+    print("ĐÃ LƯU KẾT QUẢ VỀ MÁY:", run_dir.resolve())
     if table["status"] != "FINISHED":
         print("Lượt pipeline còn thiếu kết quả; xem unclassified_sources.csv và log trong run/.")
     return run_dir
@@ -256,14 +266,21 @@ def _prompt_if_missing(value, label, secret=False):
     return input(f"{label}: ")
 
 
+def _ui(text: str, style: str = "") -> None:
+    try:
+        from rich.console import Console
+        Console().print(f"[{style}]{text}[/]" if style else text)
+    except ImportError:
+        print(text)
+
+
 def _handle_auth(args):
     cfg = load_config().get("kaggle", {})
     default_user = cfg.get("username") if cfg.get("username") and not str(cfg.get("username")).startswith("YOUR_") else None
     username = args.username or (input(f"Kaggle username [{default_user}]: ").strip() or default_user if default_user and sys.stdin.isatty() else _prompt_if_missing(None, "Kaggle username"))
     key = _prompt_if_missing(args.key, "Kaggle API token (KAGGLE_KEY / KGAT_...)", secret=True)
     saved = setup_auth(username, key)
-    print(f"Đã cấu hình Kaggle thành công cho: {saved['kaggle']['username']}")
-    print("Đã đồng bộ config.json và ~/.kaggle/kaggle.json (0600).")
+    _ui(f"✔ Đã cấu hình Kaggle cho {saved['kaggle']['username']} (đồng bộ config.json & ~/.kaggle/kaggle.json).", "bold green")
     return 0
 
 
@@ -303,14 +320,16 @@ def _handle_push(args, results_dir):
         clear_limit=args.clear_limit,
     )
     meta = sync_kernel_metadata(cfg, kernel_override=kernel, extra_datasets=extra_datasets)
-    print("Đã cập nhật cấu hình notebook:", json.dumps(patch_info, ensure_ascii=False))
-    print("Kernel:", meta["id"], "| Datasets gắn sẵn:", meta["dataset_sources"] or ["(chưa gắn)"])
+    ds_label = ", ".join(patch_info["datasets"] or []) or "giữ nguyên"
+    lbl_text = patch_info["run_label"] or "giữ nguyên"
+    attached = ", ".join(meta["dataset_sources"]) if meta["dataset_sources"] else "(chưa gắn)"
+    _ui(f"✔ Đã cấu hình notebook: Dataset=[{ds_label}] | Label=[{lbl_text}] | Kernel=[{meta['id']}] | Input=[{attached}]", "green")
     if args.dry_run:
-        print("Dry-run: chưa đẩy lên Kaggle.")
+        _ui("Dry-run: chưa đẩy lên Kaggle.", "yellow")
         return 0
     out = push_notebook(kaggle_command(), cfg)
     if out:
-        print(out)
+        _ui(out, "dim")
     write_json(config_path, {"kernel": kernel})
     try:
         from rich import box
@@ -437,26 +456,42 @@ def main(argv=None):
             kernel = normalize_kernel(value)
             command = kaggle_command()
             wait_for_run(command, kernel, args.wait, args.poll_seconds, args.timeout)
-        stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
+        stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S")
         session = results_dir / "kaggle" / stamp
+        if session.exists():
+            stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S_%f")
+            session = results_dir / "kaggle" / stamp
         artifacts = session / "artifacts"
         artifacts.mkdir(parents=True, exist_ok=False)
-        if args.from_zip:
-            original = args.from_zip.resolve()
-            archive = artifacts / original.name
-            shutil.copyfile(original, archive)
-        else:
-            print(f"\nKÉO DỮ LIỆU KAGGLE (Pull Results)\nNguồn: {kernel}\nThư mục: {artifacts}", flush=True)
-            try:
-                output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
-            except RuntimeError as error:
-                if "--file-pattern" not in str(error):
-                    raise
-                output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
-            if output:
-                print(output)
-            archive = select_archive(artifacts, args.run_name)
-        import_results(archive, session, results_dir, kernel)
+        try:
+            if args.from_zip:
+                original = args.from_zip.resolve()
+                archive = artifacts / original.name
+                shutil.copyfile(original, archive)
+            else:
+                try:
+                    from rich import box
+                    from rich.console import Console
+                    from rich.panel import Panel
+                    Console().print(Panel(
+                        f"[bold cyan]Nguồn:[/] {kernel}\n[bold cyan]Thư mục:[/] {artifacts}",
+                        title="[bold cyan]KÉO DỮ LIỆU KAGGLE (Pull Results)[/]", box=box.ROUNDED, border_style="cyan",
+                    ))
+                except ImportError:
+                    print(f"\nKÉO DỮ LIỆU KAGGLE (Pull Results)\nNguồn: {kernel}\nThư mục: {artifacts}", flush=True)
+                try:
+                    output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
+                except RuntimeError as error:
+                    if "--file-pattern" not in str(error):
+                        raise
+                    output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
+                if output:
+                    _ui(output, "dim")
+                archive = select_archive(artifacts, args.run_name)
+            import_results(archive, session, results_dir, kernel)
+        except Exception:
+            shutil.rmtree(session, ignore_errors=True)
+            raise
         if kernel:
             write_json(config_path, {"kernel": kernel})
         return 0

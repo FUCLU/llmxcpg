@@ -50,7 +50,7 @@ def _status_summary(results_dir: Path) -> dict:
 def _render_dashboard(console, results_dir: Path) -> None:
     info = _status_summary(results_dir)
     if not HAS_RICH:
-        print("\n=== LLMxCPG KAGGLE CONSOLE ===")
+        print("\n[LLMxCPG KAGGLE CONSOLE]")
         print(f"User: {info['username']} | Token: {info['key_masked']} | Kernel: {info['kernel']}")
         print(f"Dataset đầu vào: {info['bundle']} | Checkpoint DS: {info['checkpoint']}")
         print("1. Đăng nhập & cấu hình Kaggle\n"
@@ -137,15 +137,25 @@ def _show_help(console) -> None:
         console.print(Panel("\n".join(lines), title="[bold cyan]HƯỚNG DẪN CÁC TÙY CHỌN REPL & CLI[/]",
                             border_style="cyan", box=box.ROUNDED))
     else:
-        print("\n=== HƯỚNG DẪN ===")
+        print("\n[HƯỚNG DẪN]")
         for item in lines:
             print(item)
 
 
 def _show_latest_results(results_dir: Path) -> None:
-    table_path = results_dir / "table_results.json"
-    if not table_path.is_file():
-        print("Chưa có kết quả nào trong results/table_results.json.")
+    latest_path = results_dir / "latest.json"
+    table_path = None
+    if latest_path.is_file():
+        try:
+            run_dir = json.loads(latest_path.read_text(encoding="utf-8")).get("run_dir")
+            if run_dir and (Path(run_dir) / "table_results.json").is_file():
+                table_path = Path(run_dir) / "table_results.json"
+        except (OSError, ValueError):
+            pass
+    if table_path is None and (results_dir / "table_results.json").is_file():
+        table_path = results_dir / "table_results.json"
+    if table_path is None:
+        print("Chưa có kết quả nào trong results/.")
         return
     table = json.loads(table_path.read_text(encoding="utf-8"))
     print_result_table(table)
@@ -200,8 +210,10 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                 datasets = preset.get(ds_pick, ds_pick.split())
                 rc = handlers["push"](datasets=datasets, auto_resume=False, limit=None,
                                       clear_limit=True, dry_run=False)
-                if rc == 0 and _ask_yes_no("Theo dõi tiến độ & tự động kéo kết quả về khi Kaggle chạy xong?", default=True):
-                    handlers["pull"](wait=True)
+                if rc == 0:
+                    ans = _ask("Nhấn [Enter] sau khi đã bật chạy trên Kaggle để theo dõi & tự kéo về (gõ 'n' để về menu)", default="").strip().lower()
+                    if ans not in ("n", "no", "q"):
+                        handlers["pull"](wait=True)
             elif choice == "3":
                 handlers["pull"](wait=True)
             elif choice == "4":

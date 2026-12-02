@@ -1,5 +1,5 @@
 {
-  "id": "YOUR_KAGGLE_USERNAME/llmxcpg-detector",
+  "id": "luhngfuc/llmxcpg-detector",
   "title": "llmxcpg-detector",
   "code_file": "llmxcpg_full_pipeline.ipynb",
   "language": "python",
@@ -9,7 +9,8 @@
   "enable_tpu": false,
   "enable_internet": true,
   "dataset_sources": [
-    "luhngfuc/llmxcpg-test-data"
+    "luhngfuc/llmxcpg-test-data",
+    "luhngfuc/llmxcpg-dataset"
   ],
   "competition_sources": [],
   "kernel_sources": [],
