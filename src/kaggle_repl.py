@@ -296,7 +296,8 @@ def _confirm_dataset_switch(console, results_dir: Path, new_datasets: list[str],
     ]
     prev_target = current_notebook_target()
     prev_ds = prev_target.get("datasets") or []
-    target_changed = bool(prev_ds and set(prev_ds) != set(new_datasets))
+    pushed_before = (results_dir / "kaggle/connection.json").is_file()
+    target_changed = bool(pushed_before and prev_ds and set(prev_ds) != set(new_datasets))
     has_prev_run = any(set(r["datasets"]) == set(prev_ds) for r in runs) if prev_ds else True
 
     if not other_incomplete and (not target_changed or has_prev_run):
@@ -357,11 +358,6 @@ def _parse_dataset_choice(raw: str) -> list[str]:
     raise ValueError(f"Dataset không hợp lệ: '{raw}'. Chọn 1-5 hoặc tên trong {VALID_DATASETS}.")
 
 
-def _default_dataset_pick(current: list[str]) -> str:
-    rev = {("primevul",): "1", ("sven",): "2", ("formai",): "3", ("reposvul",): "4", tuple(VALID_DATASETS): "5"}
-    return rev.get(tuple(current), " ".join(current) if current else "1")
-
-
 def _push_stages_flow(console, handlers: dict, stages: list[str], default_resume: bool | None = None,
                       results_dir: Path | None = None) -> None:
     from src.kaggle_pull import render_kaggle_prereqs
@@ -377,9 +373,7 @@ def _push_stages_flow(console, handlers: dict, stages: list[str], default_resume
     for k, v in report.items():
         print(f"  - {k}: {v}")
     _render_dataset_picker(console)
-    cur_target = current_notebook_target()
-    def_pick = _default_dataset_pick(cur_target.get("datasets") or ["primevul"])
-    ds_pick = _ask("Chọn dataset (1-5 hoặc tên)", default=def_pick)
+    ds_pick = _ask("Chọn dataset (1-5 hoặc tên)", default="1")
     datasets = _parse_dataset_choice(ds_pick)
     if not _confirm_dataset_switch(console, results_dir, datasets, ckpt_ds):
         print("Đã hủy đẩy lên Kaggle; bạn có thể chọn 'r' (resume) hoặc '4' (pull) cho dataset cũ.")
@@ -483,16 +477,13 @@ def _prompt_kaggle_targets(handlers: dict, kcfg: dict) -> None:
 
 
 def _do_kaggle_config_submenu(console, handlers: dict) -> None:
-    from src.kaggle_bridge import configure_notebook
     auto_state = "ON" if get_auto_sync_github() else "OFF"
-    cur_ds = ", ".join(current_notebook_target().get("datasets") or ["primevul"])
-    print("\nCấu hình Kaggle, Dataset & Đồng bộ:")
+    print("\nCấu hình Kaggle & Đồng bộ:")
     print("  1. Đăng nhập Kaggle & cài Kernel/Dataset mặc định (auth)")
     print("  2. Đổi tên Kernel / Bundle Dataset / Checkpoint Dataset (config)")
-    print(f"  3. Chọn Tập TEST trên máy (hiện tại: {cur_ds})")
-    print("  4. Đóng gói lại Bundle ZIP sau khi sửa code (build)")
-    print(f"  5. Bật/Tắt Auto-Sync GitHub sau các bước chính (hiện tại: {auto_state})")
-    print("  6. Xóa toàn bộ cấu hình Kaggle & Notebook để up GitHub (reset)")
+    print("  3. Đóng gói lại Bundle ZIP sau khi sửa code (build)")
+    print(f"  4. Bật/Tắt Auto-Sync GitHub sau các bước chính (hiện tại: {auto_state})")
+    print("  5. Xóa toàn bộ cấu hình Kaggle & Notebook để up GitHub (reset)")
     print("  0. Quay lại")
     sub = _ask("Chọn mục", default="0").strip()
     if sub == "1":
@@ -512,27 +503,16 @@ def _do_kaggle_config_submenu(console, handlers: dict) -> None:
     elif sub == "2":
         _prompt_kaggle_targets(handlers, load_config().get("kaggle", {}))
     elif sub == "3":
-        _render_dataset_picker(console)
-        cur_target = current_notebook_target()
-        def_pick = _default_dataset_pick(cur_target.get("datasets") or ["primevul"])
-        datasets = _parse_dataset_choice(_ask("Chọn tập TEST trên máy (1-5 hoặc tên)", default=def_pick))
-        cur_lim = str(cur_target.get("limit") or "")
-        lim_raw = _ask("Giới hạn số mẫu test nhanh (Enter / 'all' = toàn bộ)", default=cur_lim or "all").strip().lower()
-        limit = int(lim_raw) if lim_raw.isdigit() and int(lim_raw) > 0 else None
-        patch = configure_notebook(datasets=datasets, limit=limit, clear_limit=(limit is None))
-        lim_lbl = f"limit={limit}" if limit else "toàn bộ mẫu TEST"
-        print(f"✔ Đã đặt tập TEST mặc định: {', '.join(patch['datasets'])} ({lim_lbl}).")
-    elif sub == "4":
         from build_bundle import rebuild_bundle
         info = rebuild_bundle()
         print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
         auto_sync_github("rebuild bundle ZIP")
-    elif sub == "5":
+    elif sub == "4":
         cur = get_auto_sync_github()
         enabled = _ask_yes_no("Bật Auto-Sync GitHub sau build/push/pull/report?", default=cur)
         update_auto_sync_github(enabled)
         print(f"✔ Auto-Sync GitHub: {'ON' if enabled else 'OFF'}")
-    elif sub == "6":
+    elif sub == "5":
         _do_reset_flow(handlers)
 
 

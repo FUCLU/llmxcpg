@@ -16,9 +16,9 @@ import zipfile
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
 from src.git_identity import auto_sync_github
 from src.kaggle_bridge import (
-    VALID_DATASETS, VALID_STAGES, configure_notebook, current_notebook_target, ensure_kaggle_datasets,
-    get_auto_sync_github, kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel,
-    setup_auth, sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
+    VALID_DATASETS, VALID_STAGES, configure_notebook, ensure_kaggle_datasets, get_auto_sync_github,
+    kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
+    sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 
@@ -309,17 +309,10 @@ def _handle_config(args):
         cfg = load_config()
     if getattr(args, "auto_sync", None) is not None:
         cfg = update_auto_sync_github(args.auto_sync == "on")
-    if getattr(args, "datasets", None) or getattr(args, "limit", None) is not None or getattr(args, "clear_limit", False):
-        configure_notebook(
-            datasets=getattr(args, "datasets", None),
-            limit=getattr(args, "limit", None),
-            clear_limit=bool(getattr(args, "clear_limit", False)),
-        )
     kcfg = dict(cfg.get("kaggle", {}))
     if kcfg.get("key"):
         kcfg["key"] = kcfg["key"][:6] + "..." if len(kcfg["key"]) > 6 else "***"
-    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg),
-                      "notebook_target": current_notebook_target()}, ensure_ascii=False, indent=2))
+    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg)}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -564,13 +557,10 @@ def main(argv=None):
     auth.add_argument("--username", help="Kaggle username")
     auth.add_argument("--key", help="Kaggle API token")
 
-    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, dataset Kaggle, tập TEST và auto-sync")
+    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset, auto-sync")
     cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
     cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
     cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
-    cfg_cmd.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, help="Chọn tập TEST mặc định trong notebook (sven reposvul formai primevul)")
-    cfg_cmd.add_argument("--limit", type=int, help="Giới hạn số mẫu test nhanh mỗi tập")
-    cfg_cmd.add_argument("--clear-limit", action="store_true", help="Đặt LIMIT = None (chạy toàn bộ)")
     cfg_cmd.add_argument("--auto-sync", choices=("on", "off"), help="Bật/tắt tự động commit & push GitHub sau build/push/pull/report")
 
     commands.add_parser("build", help="Đồng bộ code reproduction/, prompts/, queries/ vào bundle ZIP")
