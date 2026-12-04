@@ -16,9 +16,9 @@ import zipfile
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
 from src.git_identity import auto_sync_github
 from src.kaggle_bridge import (
-    VALID_DATASETS, VALID_STAGES, configure_notebook, ensure_kaggle_datasets, get_auto_sync_github,
-    kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
-    sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
+    VALID_DATASETS, VALID_STAGES, configure_notebook, current_notebook_target, ensure_kaggle_datasets,
+    get_auto_sync_github, kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel,
+    setup_auth, sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 
@@ -38,6 +38,10 @@ def normalize_kernel(value):
         value = url.path[len("/code/"):].rstrip("/")
         if value.endswith("/edit"):
             value = value[:-len("/edit")]
+    if "/" not in value and re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        owner = str(load_config().get("kaggle", {}).get("username", "")).strip()
+        if owner and not owner.startswith("YOUR_"):
+            value = f"{owner}/{value}"
     if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+(?:/[1-9][0-9]*)?", value):
         raise ValueError("Kernel phải có dạng owner/notebook hoặc owner/notebook/version.")
     return value
@@ -305,11 +309,58 @@ def _handle_config(args):
         cfg = load_config()
     if getattr(args, "auto_sync", None) is not None:
         cfg = update_auto_sync_github(args.auto_sync == "on")
+    if getattr(args, "datasets", None) or getattr(args, "limit", None) is not None or getattr(args, "clear_limit", False):
+        configure_notebook(
+            datasets=getattr(args, "datasets", None),
+            limit=getattr(args, "limit", None),
+            clear_limit=bool(getattr(args, "clear_limit", False)),
+        )
     kcfg = dict(cfg.get("kaggle", {}))
     if kcfg.get("key"):
         kcfg["key"] = kcfg["key"][:6] + "..." if len(kcfg["key"]) > 6 else "***"
-    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg)}, ensure_ascii=False, indent=2))
+    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg),
+                      "notebook_target": current_notebook_target()}, ensure_ascii=False, indent=2))
     return 0
+
+
+def build_kaggle_checklist_lines(stages: list[str] | None, checkpoint_ds: str | None) -> list[str]:
+    """Return stage-aware Kaggle requirement lines plus the KAGGLE_API_TOKEN Secret reminder."""
+    st = list(stages or VALID_STAGES)
+    is_full = set(st) == set(VALID_STAGES)
+
+    lines: list[str] = []
+    if is_full:
+        lines.append("• Chế độ FULL (Q ➔ Joern ➔ D ➔ Export): cần GPU T4 x2 (Q & D) + Internet: On (Java 21/Joern & HuggingFace).")
+    else:
+        if "q" in st:
+            lines.append("• Stage Q: cần GPU T4 x2 (mô hình 32B NF4) + Internet: On (cài Java 21/Joern & tải HuggingFace).")
+        if "joern" in st:
+            lines.append("• Stage JOERN: cần Internet: On (cài Java 21 & Joern 4.0.408); GPU không bắt buộc.")
+        if "d" in st:
+            lines.append("• Stage D: cần GPU T4 x2 (mô hình 32B NF4) + Internet: On (tải HuggingFace).")
+
+    if checkpoint_ds:
+        lines.append(
+            f"• Secret KAGGLE_API_TOKEN (làm 1 lần): Mở Add-ons → Secrets thêm KAGGLE_API_TOKEN "
+            f"để tự đẩy checkpoint_latest.zip lên '{checkpoint_ds}' — các stage/lượt resume sau tự đọc, không cần upload tay _export.zip."
+        )
+    else:
+        lines.append("• Checkpoint Dataset đang tắt: kết quả chỉ lưu ở Output cuối (_export.zip).")
+    return lines
+
+
+def render_kaggle_prereqs(stages: list[str] | None, checkpoint_ds: str | None, title: str = "LƯU Ý TRƯỚC KHI CHẠY TRÊN KAGGLE") -> None:
+    """Display stage-specific GPU/Internet/Secret prerequisites before pushing a run."""
+    lines = build_kaggle_checklist_lines(stages, checkpoint_ds)
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        Console().print(Panel("\n".join(lines), title=f"[bold yellow]{title}[/]", box=box.ROUNDED, border_style="yellow"))
+    except ImportError:
+        print(f"\n[{title}]")
+        for line in lines:
+            print(line)
 
 
 def _handle_push(args, results_dir):
@@ -358,17 +409,21 @@ def _handle_push(args, results_dir):
         from rich.console import Console
         from rich.panel import Panel
         kaggle_url = f"https://www.kaggle.com/code/{kernel}"
+        extra_notes = "\n".join(build_kaggle_checklist_lines(getattr(args, "stages", None), ckpt_ds))
         Console().print(Panel(
-            f"[bold green]1.[/] Mở notebook: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
-            f"[bold green]2.[/] Kiểm tra cột phải: [bold yellow]GPU T4 x2[/] và [bold green]Internet: On[/]\n"
-            f"[bold green]3.[/] Bấm [bold]Save Version → Save & Run All[/] (hoặc dùng chế độ đợi bên dưới)",
-            title="[bold cyan]HƯỚNG DẪN CHẠY TRÊN KAGGLE[/]", box=box.ROUNDED, border_style="cyan",
+            f"[bold green]1.[/] Đã đẩy & kích hoạt chạy trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
+            f"[bold green]2.[/] Lần đầu hoặc nếu cần kiểm tra: mở link xem [bold yellow]GPU T4 x2[/], [bold green]Internet: On[/], và [bold yellow]Secrets: KAGGLE_API_TOKEN[/]\n"
+            f"[bold green]3.[/] Nếu chưa thấy chạy tự động thì bấm [bold]Save Version → Save & Run All[/]\n\n"
+            f"[dim]{extra_notes}[/]",
+            title="[bold cyan]HƯỚNG DẪN & KIỂM TRA TRÊN KAGGLE[/]", box=box.ROUNDED, border_style="cyan",
         ))
     except ImportError:
         print("\nBước tiếp theo trên Kaggle:")
-        print(f"  1. Mở https://www.kaggle.com/code/{kernel}")
-        print("  2. Chọn GPU T4 x2 và bật Internet.")
-        print("  3. Chọn Save Version -> Save & Run All, rồi trên máy chạy: python cli.py pull --wait")
+        print(f"  1. Đã đẩy notebook: https://www.kaggle.com/code/{kernel}")
+        print("  2. Kiểm tra GPU T4 x2, bật Internet, và thêm KAGGLE_API_TOKEN trong Add-ons -> Secrets (1 lần).")
+        print("  3. Nếu cần chạy lại thủ công: Save Version -> Save & Run All, rồi chạy: python cli.py pull --wait")
+        for line in build_kaggle_checklist_lines(getattr(args, "stages", None), ckpt_ds):
+            print(" ", line)
     auto_sync_github(f"push Kaggle ({ds_label} | {st_label})")
     return 0
 
@@ -509,14 +564,18 @@ def main(argv=None):
     auth.add_argument("--username", help="Kaggle username")
     auth.add_argument("--key", help="Kaggle API token")
 
-    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset, auto-sync")
+    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, dataset Kaggle, tập TEST và auto-sync")
     cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
     cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
     cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
+    cfg_cmd.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, help="Chọn tập TEST mặc định trong notebook (sven reposvul formai primevul)")
+    cfg_cmd.add_argument("--limit", type=int, help="Giới hạn số mẫu test nhanh mỗi tập")
+    cfg_cmd.add_argument("--clear-limit", action="store_true", help="Đặt LIMIT = None (chạy toàn bộ)")
     cfg_cmd.add_argument("--auto-sync", choices=("on", "off"), help="Bật/tắt tự động commit & push GitHub sau build/push/pull/report")
 
     commands.add_parser("build", help="Đồng bộ code reproduction/, prompts/, queries/ vào bundle ZIP")
-    commands.add_parser("reset", help="Xóa tài khoản & cấu hình Kaggle đã lưu, đưa về trạng thái chưa thiết lập")
+    rst_cmd = commands.add_parser("reset", help="Xóa thông tin cấu hình Kaggle & đặt lại notebook/metadata sạch để đẩy lên GitHub")
+    rst_cmd.add_argument("--with-git-identity", action="store_true", help="Xóa thêm danh tính Git commit --local (user.name/email)")
 
     id_cmd = commands.add_parser("identity", help="Xem hoặc thay đổi danh tính Git commit (user.name, user.email, gh)")
     id_cmd.add_argument("--name", help="Đặt & khóa Git user.name (--local + config.json)")
@@ -588,8 +647,11 @@ def main(argv=None):
         if args.command == "auth":
             return _handle_auth(args)
         if args.command == "reset":
-            reset_auth()
-            print("Đã xóa cấu hình Kaggle; trạng thái trở về chưa thiết lập tài khoản.")
+            clear_git = bool(getattr(args, "with_git_identity", False))
+            reset_auth(clear_git_local=clear_git)
+            print("✔ Đã xóa thông tin cấu hình Kaggle và đưa notebook/kernel-metadata.json về mặc định sạch cho GitHub.")
+            if clear_git:
+                print("✔ Đã xóa luôn khóa Git commit --local (user.name/user.email).")
             return 0
         if args.command == "config":
             return _handle_config(args)

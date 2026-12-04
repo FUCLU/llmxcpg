@@ -73,63 +73,114 @@ def kaggle_env(cfg: dict | None = None) -> dict:
     return env
 
 
+def _rebind_owner_if_default(current: str | None, old_user: str, new_user: str, default_slug: str) -> str:
+    text = str(current or "").strip()
+    if not text or text.startswith("YOUR_"):
+        return f"{new_user}/{default_slug}"
+    if "/" not in text:
+        return f"{new_user}/{text}"
+    owner, slug = text.split("/", 1)
+    if old_user and owner == old_user:
+        return f"{new_user}/{slug}"
+    return text
+
+
+def _qualify_kaggle_slug(value: str, username: str, field_name: str, allow_version: bool = False) -> str:
+    text = value.strip()
+    if not text:
+        return ""
+    if "/" not in text and re.fullmatch(r"[A-Za-z0-9_-]+", text):
+        if username and not username.startswith("YOUR_"):
+            text = f"{username}/{text}"
+        else:
+            raise ValueError(f"{field_name} chưa có owner; hãy đăng nhập Kaggle trước hoặc nhập dạng owner/slug.")
+    pattern = r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+(?:/[1-9][0-9]*)?" if allow_version else r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+"
+    if not re.fullmatch(pattern, text):
+        raise ValueError(f"{field_name} phải có dạng owner/slug (hoặc chỉ nhập slug khi đã đăng nhập Kaggle).")
+    return text
+
+
 def setup_auth(username: str, key: str) -> dict:
-    """Save Kaggle username and API token to config.json and ~/.kaggle."""
+    """Save Kaggle username and API token, binding kernel & datasets to that owner."""
     username = username.strip()
     key = key.strip()
     if not username or not key:
         raise ValueError("Username và API token không được để trống.")
     cfg = load_config()
     kcfg = cfg.setdefault("kaggle", {})
+    old_user = str(kcfg.get("username", "")).strip()
+    if old_user.startswith("YOUR_"):
+        old_user = ""
     kcfg["username"] = username
     kcfg["key"] = key
-    kcfg.setdefault("kernel", f"{username}/llmxcpg-detector")
-    if not kcfg.get("bundle_dataset") or str(kcfg.get("bundle_dataset")).startswith("YOUR_"):
-        kcfg["bundle_dataset"] = f"{username}/llmxcpg-dataset"
-    if not kcfg.get("checkpoint_dataset") or str(kcfg.get("checkpoint_dataset")).startswith("YOUR_"):
-        kcfg["checkpoint_dataset"] = f"{username}/llmxcpg-checkpoints"
+    kcfg["kernel"] = _rebind_owner_if_default(kcfg.get("kernel"), old_user, username, "llmxcpg-detector")
+    kcfg["bundle_dataset"] = _rebind_owner_if_default(kcfg.get("bundle_dataset"), old_user, username, "llmxcpg-dataset")
+    if kcfg.get("checkpoint_dataset") != "":
+        kcfg["checkpoint_dataset"] = _rebind_owner_if_default(
+            kcfg.get("checkpoint_dataset"), old_user, username, "llmxcpg-checkpoints"
+        )
     save_config(cfg)
     kaggle_env(cfg)
-    sync_kernel_metadata(cfg)
+    sync_kernel_metadata(cfg, reset_sources=True)
     return cfg
 
 
-def reset_auth() -> None:
-    """Clear saved Kaggle credentials, connection cache, and reset kernel metadata."""
+def reset_auth(clear_git_local: bool = False) -> dict:
+    """Clear local credentials/config and reset tracked notebook/metadata to clean GitHub defaults."""
+    removed = []
     for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json"):
         try:
             if path.is_file():
                 path.unlink()
+                removed.append(str(path))
         except OSError:
             pass
+    conn_dir = ROOT / "results/kaggle"
+    try:
+        if conn_dir.is_dir() and not any(conn_dir.iterdir()):
+            conn_dir.rmdir()
+    except OSError:
+        pass
     for name in ("kaggle.json", "access_token"):
         try:
             target = Path.home() / ".kaggle" / name
             if target.is_file():
                 target.unlink()
+                removed.append(str(target))
         except OSError:
             pass
     set_notebook_token(None)
-    sync_kernel_metadata({})
+    configure_notebook(
+        datasets=["primevul"],
+        stages=list(VALID_STAGES),
+        run_label="test_primevul",
+        checkpoint_dataset="",
+        auto_resume=False,
+        retry_q_errors=False,
+        clear_limit=True,
+    )
+    sync_kernel_metadata({}, reset_sources=True)
+    if clear_git_local:
+        from src.git_identity import unset_repo_git_identity
+        unset_repo_git_identity(repo_dir=ROOT, clear_cfg=True)
+        removed.append("git config --local user.name/email")
+    return {"removed": removed, "git_local_cleared": clear_git_local}
 
 
 def update_kaggle_config(kernel: str | None = None, bundle_dataset: str | None = None,
                          checkpoint_dataset: str | None = None) -> dict:
-    """Update saved kernel and dataset settings in config.json."""
+    """Update saved kernel and dataset settings in config.json (auto-qualifying owner from username)."""
     cfg = load_config()
     kcfg = cfg.setdefault("kaggle", {})
-    if kernel is not None:
-        kcfg["kernel"] = kernel
+    username = str(kcfg.get("username", "")).strip()
+    if kernel is not None and kernel != "":
+        kcfg["kernel"] = _qualify_kaggle_slug(kernel, username, "kernel", allow_version=True)
     if bundle_dataset is not None:
-        if bundle_dataset and not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", bundle_dataset):
-            raise ValueError("bundle-dataset phải có dạng owner/dataset-slug.")
-        kcfg["bundle_dataset"] = bundle_dataset
+        kcfg["bundle_dataset"] = _qualify_kaggle_slug(bundle_dataset, username, "bundle-dataset")
     if checkpoint_dataset is not None:
-        if checkpoint_dataset and not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", checkpoint_dataset):
-            raise ValueError("checkpoint-dataset phải có dạng owner/dataset-slug.")
-        kcfg["checkpoint_dataset"] = checkpoint_dataset
+        kcfg["checkpoint_dataset"] = _qualify_kaggle_slug(checkpoint_dataset, username, "checkpoint-dataset")
     save_config(cfg)
-    sync_kernel_metadata(cfg)
+    sync_kernel_metadata(cfg, reset_sources=True)
     return cfg
 
 
@@ -150,7 +201,7 @@ def resolve_kernel(cli_kernel: str | None = None, connection_path: Path | None =
 
 
 def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = None,
-                         extra_datasets: list[str] | None = None) -> dict:
+                         extra_datasets: list[str] | None = None, reset_sources: bool = False) -> dict:
     """Keep notebooks/kernel-metadata.json synchronized with config.json."""
     cfg = load_config() if cfg is None else cfg
     kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
@@ -187,7 +238,7 @@ def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = 
     meta["enable_gpu"] = True
     meta["enable_internet"] = True
 
-    sources = list(meta.get("dataset_sources") or [])
+    sources = [] if reset_sources else list(meta.get("dataset_sources") or [])
     for ds in [kcfg.get("bundle_dataset"), *(extra_datasets or [])]:
         if isinstance(ds, str) and ds.strip() and not ds.strip().startswith("YOUR_") and ds.strip() not in sources:
             sources.append(ds.strip())

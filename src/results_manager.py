@@ -549,6 +549,8 @@ def clean_results(results_dir: Path, mode: str = "interactive", run_indices: lis
                 sync_results_state(results_dir)
                 print("✔ Đã xóa và cập nhật lại latest.json / RESULTS_SUMMARY.md.")
                 runs = list_runs_table(results_dir)
+                if not runs and not (dup_dir.is_dir() and _dir_size_bytes(dup_dir) > 0):
+                    return 0
         elif pick == "2":
             total_b = _dir_size_bytes(results_dir)
             if _confirm(f"Xóa TOÀN BỘ results/ ({_fmt_size(total_b)})?"):

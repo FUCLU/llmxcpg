@@ -84,7 +84,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--step",
-        choices=["status", "flow", "build", "check", "report", "runs", "clean", "inspect", "trace", "audit", "resume", "identity", "sync", "repl"],
+        choices=["status", "flow", "build", "check", "report", "runs", "clean", "reset", "inspect", "trace", "audit", "resume", "identity", "sync", "repl"],
         default="status",
         help="Action to run:\n"
              "  status   : Show environment, Git commit identity, 4-stage progress, and FPR table\n"
@@ -131,6 +131,8 @@ def main(argv=None) -> int:
     if args.step == "clean":
         from src.results_manager import clean_results
         return clean_results(RESULTS_DIR, mode="interactive")
+    if args.step == "reset":
+        return kaggle_cli_main(["reset"])
     if args.step == "inspect":
         from src.inspect_artifacts import inspect_run_samples
         return inspect_run_samples(RESULTS_DIR, interactive=sys.stdin.isatty())
