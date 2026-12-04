@@ -1,29 +1,98 @@
-"""Interactive Rich REPL for LLMxCPG Kaggle workflow."""
+"""Interactive Rich REPL for LLMxCPG stage-by-stage Kaggle workflow."""
 import json
+import os
 from pathlib import Path
 import sys
 
 try:
     from rich import box
+    from rich.align import Align
     from rich.console import Console
     from rich.panel import Panel
     from rich.prompt import Confirm, Prompt
     from rich.table import Table
+    from rich.text import Text
     HAS_RICH = True
 except ImportError:
     HAS_RICH = False
 
+from src.git_identity import auto_sync_github, get_git_identity_info, manage_git_identity, sync_github_repo
+from src.inspect_artifacts import diagnose_resume_state, inspect_run_samples
 from src.kaggle_bridge import (
-    VALID_DATASETS, current_notebook_target, load_config, resolve_kernel,
-    setup_auth, update_kaggle_config,
+    ROOT, VALID_DATASETS, VALID_STAGES, current_notebook_target, get_auto_sync_github, load_config,
+    resolve_kernel, setup_auth, update_auto_sync_github, update_kaggle_config,
 )
-from src.result_report import print_result_table
+from src.result_report import print_result_table, save_result_table
+from src.results_manager import clean_results, discover_runs, list_runs_table, print_combined_report
+from src.status_dashboard import render_flow_diagram, render_full_status
 
 
 def _mask_token(token: str) -> str:
     if not token or token.startswith("YOUR_"):
         return "[red]Chưa cấu hình[/]" if HAS_RICH else "Chưa cấu hình"
     return (token[:6] + "..." + token[-4:]) if len(token) > 12 else "***"
+
+
+def _latest_summary_line(results_dir: Path) -> str:
+    latest_path = results_dir / "latest.json"
+    if not latest_path.is_file():
+        return "Chưa có (bấm '3a' hoặc '5' để chạy trên Kaggle)"
+    try:
+        latest = json.loads(latest_path.read_text(encoding="utf-8"))
+        ds = ", ".join(latest.get("datasets") or []) or "?"
+        run_dir = latest.get("run_dir")
+        if run_dir and (Path(run_dir) / "suite_metrics.json").is_file():
+            m = json.loads((Path(run_dir) / "suite_metrics.json").read_text(encoding="utf-8"))
+            cm = m.get("confusion_matrix") or {}
+            fp, tn = cm.get("fp", 0), cm.get("tn", 0)
+            fpr_str = f"{fp / (fp + tn):.1%}" if (fp + tn) else "N/A"
+            cov_str = f"{m.get('classified_coverage', 0):.1%}"
+            f1 = m.get("f1")
+            f1_str = f"{f1:.1%}" if f1 is not None else "N/A"
+            return f"{ds}  |  Coverage {cov_str}  |  F1 {f1_str}  |  FPR {fpr_str}"
+        return f"{ds}  ({latest.get('pipeline_status', '')})"
+    except (OSError, ValueError):
+        return "Chưa đọc được"
+
+
+def _next_step_hint(results_dir: Path, has_auth: bool) -> tuple[str, str]:
+    """Return (title, message) telling the user exactly what stage/action to run next."""
+    if not has_auth:
+        return (
+            "Bước tiếp theo: Thiết lập Kaggle",
+            "Chưa đăng nhập Kaggle. Bấm [bold yellow]1[/] ([bold]config[/]) để nhập username & API token.",
+        )
+    diag = diagnose_resume_state(results_dir)
+    if not diag.get("has_run"):
+        return (
+            "Sẵn sàng bắt đầu Pipeline",
+            "Chưa có lượt chạy nào trên máy. Bấm [bold yellow]3a[/] (chỉ chạy [bold]Stage 1: Q[/]) "
+            "hoặc [bold yellow]5[/] ([bold]run-all[/]: chạy liền Q ➔ Joern ➔ D ➔ Export).",
+        )
+    pending = diag.get("pending_stages") or []
+    if diag.get("completed_all"):
+        return (
+            "✔ Pipeline đã hoàn tất cả 4 Stage",
+            "Tất cả mẫu đã được phân loại. Bấm [bold yellow]6[/] ([bold]report[/]) để xem bảng điểm, "
+            "[bold yellow]7[/] ([bold]inspect[/]) để soi Query/Slice/Logits, hoặc [bold yellow]5[/] để chạy tập khác.",
+        )
+    if pending == ["joern", "d"]:
+        return (
+            "Tiếp nối: Đã xong Stage 1 (Q) ➔ Chờ Stage 2 (Joern)",
+            f"{diag['reason']}\nBấm [bold yellow]3b[/] (chạy tiếp [bold]Stage 2: Joern[/]) "
+            "hoặc [bold green]r[/] ([bold]resume[/]) để chạy nối Joern ➔ D.",
+        )
+    if pending == ["d"]:
+        return (
+            "Tiếp nối: Đã xong Stage 2 (Joern) ➔ Chờ Stage 3 (D)",
+            f"{diag['reason']}\nBấm [bold yellow]3c[/] (chạy [bold]Stage 3: D[/]) "
+            "hoặc [bold green]r[/] ([bold]resume[/]) để chấm điểm các slice đã cắt.",
+        )
+    return (
+        "Phát hiện lượt chạy còn dở / có lỗi",
+        f"{diag['reason']}\nBấm [bold green]r[/] ([bold]resume[/]) để chạy nối tiếp, "
+        "[bold yellow]7[/] ([bold]inspect[/]) để xem query/slice, hoặc [bold yellow]8[/] ([bold]trace[/]) để xem nguyên nhân lỗi.",
+    )
 
 
 def _status_summary(results_dir: Path) -> dict:
@@ -34,62 +103,127 @@ def _status_summary(results_dir: Path) -> dict:
     bundle = str(cfg.get("bundle_dataset", "")).strip()
     ckpt = str(cfg.get("checkpoint_dataset", "")).strip()
     nb_target = current_notebook_target()
-    ds_text = ", ".join(nb_target["datasets"]) if nb_target["datasets"] else "Chưa chọn"
-    if nb_target["run_label"]:
-        ds_text = f"{ds_text}  (label: {nb_target['run_label']})"
+    ds_list = nb_target["datasets"]
+    ds_text = ", ".join(ds_list) if ds_list else "Chưa chọn"
+    if len(ds_list) == 4:
+        ds_text = "Cả 4 tập (sven, reposvul, formai, primevul)"
+    st_text = " → ".join(s.upper() for s in (nb_target.get("stages") or VALID_STAGES))
+    if nb_target.get("limit"):
+        st_text += f"  (limit={nb_target['limit']})"
+    if nb_target.get("auto_resume"):
+        st_text += "  [AUTO_RESUME]"
+    bundle_sync_text = "Sẵn sàng"
+    try:
+        from build_bundle import check_bundle
+        b_info = check_bundle()
+        bundle_sync_text = "Đồng bộ ✔" if b_info["workspace_in_sync"] else "Cần đóng gói lại (bấm 1)"
+    except Exception:
+        pass
+    has_auth = bool(user and not user.startswith("YOUR_") and key and not key.startswith("YOUR_"))
+    git_id = get_git_identity_info(ROOT, load_config())
     return {
-        "username": user if user and not user.startswith("YOUR_") else "Chưa đặt",
+        "has_auth": has_auth,
+        "username": user if user and not user.startswith("YOUR_") else "Chưa đăng nhập",
         "key_masked": _mask_token(key),
-        "kernel": kernel or "Chưa đặt",
-        "bundle": bundle if bundle and not bundle.startswith("YOUR_") else "Chưa đặt",
-        "checkpoint": ckpt if ckpt and not ckpt.startswith("YOUR_") else "Tắt (None)",
+        "kernel": kernel or "Chưa cấu hình (bấm 1)",
+        "bundle": bundle if bundle and not bundle.startswith("YOUR_") else "Tự tạo theo tài khoản",
+        "bundle_sync": bundle_sync_text,
+        "checkpoint": ckpt if ckpt and not ckpt.startswith("YOUR_") else "Tắt",
         "target_datasets": ds_text,
+        "target_stages": st_text,
+        "latest_summary": _latest_summary_line(results_dir),
+        "auto_sync": get_auto_sync_github(load_config()),
+        "git_id": git_id,
     }
 
 
 def _render_dashboard(console, results_dir: Path) -> None:
     info = _status_summary(results_dir)
+    git_id = info["git_id"]
+    if git_id["is_git_repo"]:
+        id_plain = f"{git_id['effective_name'] or '(unset)'} <{git_id['effective_email'] or '(unset)'}> ({git_id['scope']})"
+        commit_plain = f"{git_id['last_hash']} · {git_id['last_author_name']} <{git_id['last_author_email']}>" if git_id["last_hash"] else "-"
+    else:
+        id_plain = "Không phải Git repo"
+        commit_plain = "-"
+
+    hint_title, hint_body = _next_step_hint(results_dir, info["has_auth"])
+
     if not HAS_RICH:
-        print("\n[LLMxCPG KAGGLE CONSOLE]")
-        print(f"User: {info['username']} | Token: {info['key_masked']} | Kernel: {info['kernel']}")
-        print(f"Dataset đầu vào: {info['bundle']} | Checkpoint DS: {info['checkpoint']}")
-        print("1. Đăng nhập & cấu hình Kaggle\n"
-              "2. Chạy Dataset trên Kaggle (Tự đẩy data + Push -> Đợi -> Kéo về)\n"
-              "3. Tiếp tục theo dõi & kéo kết quả (nếu đã Push trước đó)\n"
-              "4. Xem bảng kết quả gần nhất\n5. Reset tài khoản\n0. Thoát")
+        print("\n[LLMxCPG — Bảng điều khiển]")
+        print(f"Kaggle     : {info['username']} ({info['key_masked']}) | Notebook: {info['kernel']}")
+        print(f"Mục tiêu   : {info['target_datasets']} | Stage: {info['target_stages']}")
+        print(f"Gói ZIP    : {info['bundle_sync']}")
+        print(f"Commit ID  : {id_plain} | Gần nhất: {commit_plain}")
+        print(f"Kết quả    : {info['latest_summary']}")
+        print(f"Gợi ý      : {hint_title} -> {hint_body}")
+        print("BƯỚC 1 (Thiết lập): 1=config, 2=status\n"
+              "BƯỚC 2 (Chạy từng Stage): 3a=stage-q, 3b=stage-joern, 3c=stage-d, 4=pull\n"
+              "CHẠY LIỀN / RESUME: 5=run-all, r=resume\n"
+              "BÁO CÁO & GIT: 6=report, 7=inspect, 8=trace/audit, 9=identity, 10=sync, 0=exit")
         return
 
     status_table = Table.grid(padding=(0, 2))
     status_table.add_column(style="bold cyan", justify="right")
     status_table.add_column(style="white")
-    status_table.add_row("Tài khoản Kaggle:", f"{info['username']}  (Token: {info['key_masked']})")
-    status_table.add_row("Kernel:", info["kernel"])
-    status_table.add_row("Dataset đang chọn:", info["target_datasets"])
-    status_table.add_row("Dataset đầu vào:", info["bundle"])
-    status_table.add_row("Checkpoint Dataset:", info["checkpoint"])
-    console.print(Panel(status_table, title="[bold green]LLMxCPG — Kaggle Control Console[/]",
-                        subtitle="[dim]USENIX Security '25 • T4 ×2 Inference & Auto-Pull[/]",
+    auth_str = f"{info['username']}  ({info['key_masked']})" if info["has_auth"] else "[yellow]Chưa đăng nhập — bấm '1' (config) để thiết lập[/]"
+    status_table.add_row("Tài khoản Kaggle:", auth_str)
+    status_table.add_row("Notebook chạy:", info["kernel"])
+    status_table.add_row("Tập TEST / Stage:", f"{info['target_datasets']}  |  [green]{info['target_stages']}[/]")
+    status_table.add_row("Gói dữ liệu ZIP:", f"{info['bundle_sync']}  [dim](Input: {info['bundle']})[/]")
+    if git_id["is_git_repo"]:
+        gh_tag = f" | gh={git_id['gh_active_user']}" if git_id["gh_active_user"] else ""
+        if git_id["mismatch_reasons"]:
+            status_table.add_row("Danh tính Commit:", f"[bold yellow]⚠ {id_plain}[/]{gh_tag}")
+        else:
+            status_table.add_row("Danh tính Commit:", f"[bold green]✔ {id_plain}[/]{gh_tag}")
+        if git_id["last_hash"]:
+            dirty_tag = f" [yellow]({git_id['dirty_count']} dirty)[/]" if git_id["dirty_count"] else " [green](sạch)[/]"
+            status_table.add_row("Commit gần nhất:", f"[cyan]{git_id['last_hash']}[/] · {git_id['last_author_name']} [dim]<{git_id['last_author_email']}>[/]{dirty_tag}")
+    sync_tag = "[green]ON[/] [dim](sau build/push/pull/report)[/]" if info["auto_sync"] else "[yellow]OFF[/]"
+    status_table.add_row("Auto-Sync GitHub:", sync_tag)
+    status_table.add_row("Kết quả gần nhất:", info["latest_summary"])
+    console.print(Panel(status_table, title="[bold green]LLMxCPG — Bảng điều khiển Kaggle[/]",
+                        subtitle="[dim]Stage 1 (Q) ➔ Stage 2 (Joern) ➔ Stage 3 (D) ➔ Stage 4 (FPR & Coverage)[/]",
                         border_style="cyan", box=box.ROUNDED))
 
-    menu = Table(show_header=True, header_style="bold magenta", box=box.SIMPLE, expand=False)
-    menu.add_column("Phím", style="bold yellow", width=6, justify="center")
-    menu.add_column("Thao tác", style="bold white")
-    menu.add_column("Mô tả ngắn gọn", style="dim")
-    menu.add_row("1", "Đăng nhập & cấu hình Kaggle", "Lưu token, chọn tên Kernel / Dataset đầu vào / Checkpoint")
-    menu.add_row("2", "Chạy Dataset trên Kaggle", "Tự kiểm tra data -> Push Notebook -> Đợi xong tự kéo về")
-    menu.add_row("3", "Tiếp tục theo dõi & kéo về", "Dùng khi đã Push từ trước hoặc lỡ tắt terminal")
-    menu.add_row("4", "Xem kết quả gần nhất", "Hiện lại bảng Precision / Recall / F1 / Coverage đã tải")
-    menu.add_row("5", "Reset tài khoản", "Xóa token & cấu hình Kaggle về trạng thái chưa thiết lập")
-    menu.add_row("0", "Thoát", "Đóng REPL")
-    console.print(menu)
-    console.print("[dim]Lệnh nhanh: [bold]clear[/] (xóa màn hình) • [bold]help[/] (xem hướng dẫn chi tiết) • [bold]0[/] (thoát)[/]")
+    console.print(Panel(hint_body, title=f"[bold yellow]{hint_title}[/]", border_style="yellow", box=box.ROUNDED))
+
+    menu_text = (
+        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG & KIỂM TRA[/]\n"
+        "  [bold yellow]1[/]  hoặc [bold white]config[/]      : Đăng nhập Kaggle, đổi Kernel/Dataset, đóng gói Bundle ZIP & Reset\n"
+        "  [bold yellow]2[/]  hoặc [bold white]status[/]      : Xem Dashboard trạng thái tổng quan (Môi trường, Commit, 4 Stage, Kết quả)\n"
+        "  [bold yellow]f[/]  hoặc [bold white]flow[/]        : Vẽ sơ đồ luồng dữ liệu LLMxCPG (đầu vào/ra từng Stage)\n\n"
+        "[bold cyan]BƯỚC 2: CHẠY TỪNG STAGE TRÊN KAGGLE (MỖI STAGE NHẬN INPUT RIÊNG)[/]\n"
+        "  [bold yellow]3a[/] hoặc [bold white]stage-q[/]     : [Stage 1] Đầu vào: văn bản file nguồn (.c/.cpp) ➔ LLMxCPG-Q sinh/sửa CPGQL\n"
+        "  [bold yellow]3b[/] hoặc [bold white]stage-joern[/] : [Stage 2] Đầu vào: file nguồn + CPGQL ➔ Joern dựng CPG & cắt Slice\n"
+        "  [bold yellow]3c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Đầu vào: từng Slice ➔ LLMxCPG-D chấm logits No/Yes theo γ\n"
+        "  [bold yellow]4[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả / Export từ Kaggle về máy (gộp max P theo file)\n\n"
+        "[bold cyan]HOẶC CHẠY LIỀN MẠCH / TIẾP TỤC LUỒNG (RUN-ALL & RESUME)[/]\n"
+        "  [bold yellow]5[/]  hoặc [bold white]run-all[/]     : Đẩy chạy liền mạch Q ➔ Joern ➔ D ➔ Export trên Kaggle (tùy chọn Limit)\n"
+        "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Kiểm tra pipeline đang dừng ở stage/mẫu nào & đẩy chạy tiếp (AUTO_RESUME)\n\n"
+        "[bold cyan]QUAN SÁT OUTPUT, CHẨN ĐOÁN LỖI & ĐỒNG BỘ GIT[/]\n"
+        "  [bold yellow]6[/]  hoặc [bold white]report[/]      : Hiện bảng Precision / Recall / F1 / FPR / Coverage & xuất RESULTS_SUMMARY.md\n"
+        "  [bold yellow]7[/]  hoặc [bold white]inspect[/]     : Quan sát chi tiết Code gốc, Query (Q), Slice (Joern), Logits (D) từng mẫu\n"
+        "  [bold yellow]8[/]  hoặc [bold white]trace[/]       : Trace log tiến độ, nguyên nhân lỗi (q_error/no_paths) & audit SHA-256\n"
+        "  [bold yellow]9[/]  hoặc [bold white]identity[/]    : Xem / đổi danh tính Git Commit (--local, chọn từ lịch sử, switch gh)\n"
+        "  [bold yellow]10[/] hoặc [bold white]sync[/]        : Đồng bộ code/notebook lên GitHub (auto-sync chạy kèm sau build/push/pull/report)\n"
+        "  [bold yellow]11[/] hoặc [bold white]clean[/]       : Xem danh sách lượt chạy (runs), dọn bản copy trùng & xóa chọn lọc\n\n"
+        "[dim]TIỆN ÍCH:[/] [cyan]runs[/] (xem các lượt)  |  [cyan]menu[/] (hiện menu)  |  [cyan]clear[/] (xóa màn hình)  |  [cyan]help[/] (hướng dẫn)  |  [cyan]0[/] / [cyan]exit[/] (thoát)"
+    )
+    console.print(Panel(
+        menu_text,
+        title="[bold cyan]Menu Điều Khiển (Chọn 1, 2, f, 3a-3c, 4, 5, r, 6-11 hoặc gõ tên lệnh)[/]",
+        box=box.ROUNDED,
+        border_style="cyan",
+    ))
 
 
 def _render_dataset_picker(console) -> None:
     if not HAS_RICH:
         print("Chọn dataset: 1=primevul (12), 2=sven (41), 3=formai (96), 4=reposvul (120), 5=cả 4 tập")
         return
-    ds_table = Table(title="Chọn tập Dataset để chạy trên Kaggle", box=box.ROUNDED, header_style="bold cyan")
+    ds_table = Table(title="Chọn Tập Dataset Chạy Trên Kaggle", box=box.ROUNDED, header_style="bold cyan")
     ds_table.add_column("Phím", style="bold yellow", width=6, justify="center")
     ds_table.add_column("Dataset", style="bold white")
     ds_table.add_column("Số nguồn", justify="right", style="green")
@@ -98,7 +232,7 @@ def _render_dataset_picker(console) -> None:
     ds_table.add_row("2", "sven", "41", "Function-level unseen")
     ds_table.add_row("3", "formai", "96", "Synthesized C programs")
     ds_table.add_row("4", "reposvul", "120", "Project-level (file dài, nặng nhất)")
-    ds_table.add_row("5", "Tất cả 4 tập", "269", "Chạy tuần tự cả 4 bộ")
+    ds_table.add_row("5", "Cả 4 tập", "269", "Chạy tuần tự cả 4 bộ TEST")
     console.print(ds_table)
 
 
@@ -125,107 +259,269 @@ def _ask_yes_no(prompt_text: str, default: bool = False) -> bool:
 
 def _show_help(console) -> None:
     lines = [
-        "• Phím 1 (auth): Nhập username & API token Kaggle. Tự tạo config.json, ~/.kaggle/kaggle.json và điền sẵn tên Kernel + Dataset.",
-        "• Phím 2 (push): Chọn 1 hoặc nhiều tập (primevul/sven/formai/reposvul), tự upload gói dữ liệu nếu chưa có, tạm chèn token vào notebook private để đẩy lên Kaggle, rồi tự xóa token ở máy và tùy chọn đợi kéo kết quả về.",
-        "• Phím 3 (pull): Theo dõi tiến độ lượt đang chạy trên Kaggle và tự tải _export.zip về results/datasets/<dataset>/<ngay_gio>/.",
-        "• Phím 4 (results): Hiển thị lại bảng Precision / Recall / F1 / Accuracy / Coverage gần nhất.",
-        "• Phím 5 (reset): Xóa sạch token, config.json, connection.json và đưa kernel-metadata.json về mặc định.",
-        "• Lệnh nhanh: 'clear' / 'cls' để xóa màn hình; 'help' / '?' để xem hướng dẫn này; '0' / 'q' để thoát.",
-        "• Dòng lệnh trực tiếp: python cli.py [auth | config | push | status | pull | reset | --help]",
+        "• 1 (config): Đăng nhập Kaggle, đổi Kernel/Dataset, build lại Bundle ZIP khi sửa code, hoặc Reset.",
+        "• 2 (status): Hiện tổng quan môi trường, danh tính commit, tiến độ 4 Stage và bảng kết quả.",
+        "• f (flow): Vẽ sơ đồ luồng dữ liệu LLMxCPG (hiển thị rõ từng stage nhận đầu vào nào).",
+        "• 3a / 3b / 3c (stage-q / stage-joern / stage-d): Chạy riêng từng Stage trên Kaggle để kiểm tra từng bước.",
+        "• 4 (pull): Theo dõi lượt chạy trên Kaggle hoặc nhập _export.zip tải tay về results/.",
+        "• 5 (run-all): Chạy liền Q -> Joern -> D -> Export trên Kaggle (có thể chọn --limit).",
+        "• r (resume): Soi lượt chạy gần nhất, xác định stage còn dở, bật AUTO_RESUME và đẩy tiếp.",
+        "• 6 (report): Hiện bảng mới nhất + bảng ghép đa dataset và xuất results/RESULTS_SUMMARY.md.",
+        "• 7 (inspect): Quan sát Code gốc, Query (Q), Slice (Joern) và Logits (D) của từng mẫu.",
+        "• 8 (trace): Quét log lỗi (q_error, joern_error, no_paths) hoặc chạy audit SHA-256.",
+        "• 9 (identity) & 10 (sync): Xem/đổi Author Git commit (--local, lịch sử, gh) và đồng bộ GitHub (auto-sync chạy kèm sau build/push/pull/report).",
+        "• 11 (clean) / runs: Xem các lượt đã tải, dọn bản copy trùng results/datasets/ hoặc xóa lượt cũ.",
     ]
     if HAS_RICH and console is not None:
-        console.print(Panel("\n".join(lines), title="[bold cyan]HƯỚNG DẪN CÁC TÙY CHỌN REPL & CLI[/]",
-                            border_style="cyan", box=box.ROUNDED))
+        console.print(Panel("\n".join(lines), title="[bold cyan]HƯỚNG DẪN NHANH[/]", border_style="cyan", box=box.ROUNDED))
     else:
-        print("\n[HƯỚNG DẪN]")
         for item in lines:
             print(item)
 
 
 def _show_latest_results(results_dir: Path) -> None:
-    latest_path = results_dir / "latest.json"
-    table_path = None
-    if latest_path.is_file():
-        try:
-            run_dir = json.loads(latest_path.read_text(encoding="utf-8")).get("run_dir")
-            if run_dir and (Path(run_dir) / "table_results.json").is_file():
-                table_path = Path(run_dir) / "table_results.json"
-        except (OSError, ValueError):
-            pass
-    if table_path is None and (results_dir / "table_results.json").is_file():
-        table_path = results_dir / "table_results.json"
-    if table_path is None:
-        print("Chưa có kết quả nào trong results/.")
+    if print_combined_report(results_dir) == 0:
+        auto_sync_github("update evaluation report")
+
+
+def _push_stages_flow(console, handlers: dict, stages: list[str], default_resume: bool | None = None) -> None:
+    print("Đang kiểm tra Dataset đầu vào & Checkpoint trên Kaggle...")
+    report = handlers["setup_datasets"]()
+    for k, v in report.items():
+        print(f"  - {k}: {v}")
+    _render_dataset_picker(console)
+    ds_pick = _ask("Chọn dataset (1-5 hoặc tên)", default="1").strip().lower()
+    preset = {"1": ["primevul"], "2": ["sven"], "3": ["formai"], "4": ["reposvul"], "5": list(VALID_DATASETS)}
+    datasets = preset.get(ds_pick, ds_pick.split())
+
+    lim_raw = _ask("Giới hạn số mẫu test nhanh mỗi dataset (Enter = toàn bộ)", default="").strip()
+    limit = int(lim_raw) if lim_raw.isdigit() and int(lim_raw) > 0 else None
+    auto_res_default = (stages[0] != "q") if default_resume is None else default_resume
+    auto_resume = _ask_yes_no("Bật AUTO_RESUME từ checkpoint gắn kèm?", default=auto_res_default)
+
+    rc = handlers["push"](
+        datasets=datasets,
+        stages=stages,
+        auto_resume=auto_resume,
+        retry_q_errors=False,
+        limit=limit,
+        clear_limit=(limit is None),
+        dry_run=False,
+    )
+    if rc == 0:
+        ans = _ask("Nhấn [Enter] sau khi đã bật chạy trên Kaggle để theo dõi & tự kéo về (gõ 'n' để về menu)", default="").strip().lower()
+        if ans not in ("n", "no", "q"):
+            handlers["pull"](wait=True)
+
+
+def _do_resume_wizard(handlers: dict, results_dir: Path) -> None:
+    runs = discover_runs(results_dir)
+    avail_ds = sorted({d for r in runs for d in r["datasets"]})
+    target_ds = None
+    if len(avail_ds) > 1:
+        raw_ds = _ask(f"Chọn dataset để resume ({', '.join(avail_ds)}; Enter = lượt mới nhất)", default="").strip().lower()
+        if raw_ds in VALID_DATASETS:
+            target_ds = raw_ds
+    diag = diagnose_resume_state(results_dir, dataset=target_ds)
+    if not diag.get("has_run"):
+        print(diag["reason"])
         return
-    table = json.loads(table_path.read_text(encoding="utf-8"))
-    print_result_table(table)
+    print(f"\nChẩn đoán lần chạy gần nhất ({diag['run_dir']}):")
+    for st_name, st_detail in diag["stages_done"].items():
+        print(f"  • Stage {st_name.upper():<5}: {st_detail}")
+    print(f"  → {diag['reason']}")
+
+    default_stages = diag["pending_stages"] or list(VALID_STAGES)
+    raw_st = _ask("Stage chạy tiếp (cách nhau bởi dấu cách)", default=" ".join(default_stages)).strip().lower()
+    stages = [s for s in raw_st.split() if s in VALID_STAGES] or default_stages
+    retry_q = False
+    if "q" in stages and diag.get("q_errors", 0) > 0:
+        retry_q = _ask_yes_no(f"Thử chạy lại {diag['q_errors']} mẫu bị q_error?", default=False)
+    rc = handlers["resume"](dataset=target_ds, stages=stages, retry_q_errors=retry_q, limit=None, dry_run=False)
+    if rc == 0:
+        ans = _ask("Nhấn [Enter] sau khi bật chạy trên Kaggle để theo dõi & tự kéo về (gõ 'n' để về menu)", default="").strip().lower()
+        if ans not in ("n", "no", "q"):
+            handlers["pull"](wait=True)
+
+
+def _do_trace_audit_submenu() -> None:
+    print("\nChẩn đoán & Đối chiếu:")
+    print("  1. Trace log tiến độ & nguyên nhân lỗi (q_error / joern_error / no_paths)")
+    print("  2. Kiểm tra chéo SHA-256, slice, prompt & logits (audit)")
+    print("  0. Quay lại")
+    sub = _ask("Chọn mục", default="1").strip()
+    if sub == "1":
+        from run_pipeline import cmd_trace
+        cmd_trace()
+    elif sub == "2":
+        from run_pipeline import cmd_audit
+        cmd_audit()
+
+
+def _do_kaggle_config_submenu(handlers: dict) -> None:
+    auto_state = "ON" if get_auto_sync_github() else "OFF"
+    print("\nCấu hình Kaggle & Đồng bộ:")
+    print("  1. Đăng nhập Kaggle & cài Kernel/Dataset mặc định (auth)")
+    print("  2. Đổi tên Kernel / Bundle Dataset / Checkpoint Dataset (config)")
+    print("  3. Đóng gói lại Bundle ZIP sau khi sửa code (build)")
+    print(f"  4. Bật/Tắt Auto-Sync GitHub sau các bước chính (hiện tại: {auto_state})")
+    print("  5. Xóa toàn bộ cấu hình Kaggle (reset)")
+    print("  0. Quay lại")
+    sub = _ask("Chọn mục", default="0").strip()
+    if sub == "1":
+        cfg = load_config().get("kaggle", {})
+        cur_user = cfg.get("username", "")
+        default_user = cur_user if cur_user and not str(cur_user).startswith("YOUR_") else ""
+        username = _ask("Kaggle username", default=default_user)
+        key = _ask("Kaggle API token (KAGGLE_KEY / KGAT_...)", secret=True)
+        saved = setup_auth(username, key)
+        kcfg = saved["kaggle"]
+        print(f"Đã lưu cấu hình cho {kcfg['username']} | Kernel: {kcfg['kernel']}")
+        if _ask_yes_no("Đổi tên Kernel / Dataset mặc định?", default=False):
+            kernel = _ask("Kernel (owner/notebook)", default=kcfg["kernel"]).strip()
+            bundle = _ask("Dataset đầu vào (owner/slug)", default=kcfg["bundle_dataset"]).strip()
+            ckpt = _ask("Checkpoint Dataset (owner/slug, hoặc 'none' để tắt)", default=kcfg["checkpoint_dataset"]).strip()
+            update_kaggle_config(
+                kernel=handlers["normalize_kernel"](kernel) if kernel else None,
+                bundle_dataset=bundle or None,
+                checkpoint_dataset="" if ckpt.lower() == "none" else (ckpt or None),
+            )
+    elif sub == "2":
+        cfg = load_config().get("kaggle", {})
+        kernel = _ask("Kernel (owner/notebook)", default=str(cfg.get("kernel", ""))).strip()
+        bundle = _ask("Bundle Dataset (owner/slug)", default=str(cfg.get("bundle_dataset", ""))).strip()
+        ckpt = _ask("Checkpoint Dataset (owner/slug, hoặc 'none' để tắt)", default=str(cfg.get("checkpoint_dataset", ""))).strip()
+        update_kaggle_config(
+            kernel=handlers["normalize_kernel"](kernel) if kernel else None,
+            bundle_dataset=bundle or None,
+            checkpoint_dataset="" if ckpt.lower() == "none" else (ckpt or None),
+        )
+        print("✔ Đã cập nhật cấu hình Kaggle.")
+    elif sub == "3":
+        from build_bundle import rebuild_bundle
+        info = rebuild_bundle()
+        print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
+        auto_sync_github("rebuild bundle ZIP")
+    elif sub == "4":
+        cur = get_auto_sync_github()
+        enabled = _ask_yes_no("Bật Auto-Sync GitHub sau build/push/pull/report?", default=cur)
+        update_auto_sync_github(enabled)
+        print(f"✔ Auto-Sync GitHub: {'ON' if enabled else 'OFF'}")
+    elif sub == "5":
+        if _ask_yes_no("Xóa tài khoản & cấu hình Kaggle hiện tại để về trạng thái chưa thiết lập?", default=False):
+            handlers["reset"]()
+            print("✔ Đã reset cấu hình Kaggle về mặc định.")
+
+
+def _render_banner(console) -> None:
+    """Render clean centered LLMxCPG ANSI-Shadow banner."""
+    if not HAS_RICH or console is None:
+        print("=== LLMxCPG CLI ===")
+        return
+    banner = "\n".join([
+        "██╗     ██╗     ███╗   ███╗           ██████╗██████╗  ██████╗ ",
+        "██║     ██║     ████╗ ████║ ██╗  ██╗ ██╔════╝██╔══██╗██╔════╝ ",
+        "██║     ██║     ██╔████╔██║ ╚██╗██╔╝ ██║     ██████╔╝██║  ███╗",
+        "██║     ██║     ██║╚██╔╝██║  ╚███╔╝  ██║     ██╔═══╝ ██║   ██║",
+        "███████╗███████╗██║ ╚═╝ ██║ ██╔╝ ██╗ ╚██████╗██║     ╚██████╔╝",
+        "╚══════╝╚══════╝╚═╝     ╚═╝ ╚═╝  ╚═╝  ╚═════╝╚═╝      ╚═════╝ ",
+    ])
+    console.print(Panel(
+        Align.center(Text(banner, style="bold cyan")),
+        subtitle="[dim]menu  |  status  |  flow  |  help  |  exit[/]",
+        box=box.ROUNDED,
+        border_style="bright_cyan",
+        padding=(0, 2),
+    ))
+
+
+def _clear_terminal(console, results_dir: Path) -> None:
+    os.system("cls" if os.name == "nt" else "clear")
+    _render_banner(console)
 
 
 def run_repl(handlers: dict, results_dir: Path) -> int:
     """Run interactive REPL loop until user exits."""
     console = Console() if HAS_RICH else None
+    _render_banner(console)
+    _render_dashboard(console, results_dir)
     while True:
-        _render_dashboard(console, results_dir)
-        choice = _ask("Chọn thao tác", default="0").strip().lower()
+        try:
+            prompt_label = "\n[bold cyan]llmxcpg[/] [bold bright_white]❯[/]" if HAS_RICH else "\nllmxcpg >"
+            if HAS_RICH:
+                choice = Prompt.ask(prompt_label).strip().lower()
+            else:
+                choice = input(f"{prompt_label} ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print("\nTạm biệt!")
+            return 0
+        if not choice:
+            continue
         if choice in ("0", "q", "exit", "quit"):
             print("Tạm biệt!")
             return 0
         if choice in ("clear", "cls", "c"):
+            _clear_terminal(console, results_dir)
+            continue
+        if choice in ("menu", "m"):
+            _render_dashboard(console, results_dir)
+            continue
+        if choice in ("back", "b"):
             if HAS_RICH and console is not None:
-                console.clear()
+                console.print("[dim]Đang ở menu chính. Gõ [cyan]menu[/] để xem danh sách lệnh hoặc [cyan]0[/]/[cyan]exit[/] để thoát.[/]")
             else:
-                import os
-                os.system("cls" if os.name == "nt" else "clear")
+                print("Đang ở menu chính. Gõ 'menu' để xem danh sách lệnh hoặc '0'/'exit' để thoát.")
             continue
         if choice in ("help", "h", "?"):
             _show_help(console)
             continue
         try:
-            if choice == "1":
-                cfg = load_config().get("kaggle", {})
-                cur_user = cfg.get("username", "")
-                default_user = cur_user if cur_user and not str(cur_user).startswith("YOUR_") else ""
-                username = _ask("Kaggle username", default=default_user)
-                key = _ask("Kaggle API token (KAGGLE_KEY / KGAT_...)", secret=True)
-                saved = setup_auth(username, key)
-                kcfg = saved["kaggle"]
-                print(f"Đã lưu cấu hình cho {kcfg['username']} | Kernel: {kcfg['kernel']}")
-                if _ask_yes_no("Đổi tên Kernel / Dataset mặc định?", default=False):
-                    kernel = _ask("Kernel (owner/notebook)", default=kcfg["kernel"]).strip()
-                    bundle = _ask("Dataset đầu vào (owner/slug)", default=kcfg["bundle_dataset"]).strip()
-                    ckpt = _ask("Checkpoint Dataset (owner/slug, hoặc 'none' để tắt)", default=kcfg["checkpoint_dataset"]).strip()
-                    update_kaggle_config(
-                        kernel=handlers["normalize_kernel"](kernel) if kernel else None,
-                        bundle_dataset=bundle or None,
-                        checkpoint_dataset="" if ckpt.lower() == "none" else (ckpt or None),
-                    )
-            elif choice == "2":
-                print("Đang kiểm tra Dataset đầu vào & Checkpoint trên Kaggle...")
-                report = handlers["setup_datasets"]()
-                for k, v in report.items():
-                    print(f"  - {k}: {v}")
-                _render_dataset_picker(console)
-                ds_pick = _ask("Nhập số (1-5) hoặc tên", default="1").strip().lower()
-                preset = {"1": ["primevul"], "2": ["sven"], "3": ["formai"], "4": ["reposvul"], "5": list(VALID_DATASETS)}
-                datasets = preset.get(ds_pick, ds_pick.split())
-                rc = handlers["push"](datasets=datasets, auto_resume=False, limit=None,
-                                      clear_limit=True, dry_run=False)
-                if rc == 0:
-                    ans = _ask("Nhấn [Enter] sau khi đã bật chạy trên Kaggle để theo dõi & tự kéo về (gõ 'n' để về menu)", default="").strip().lower()
-                    if ans not in ("n", "no", "q"):
-                        handlers["pull"](wait=True)
-            elif choice == "3":
+            if choice in ("1", "config", "auth", "setup"):
+                _do_kaggle_config_submenu(handlers)
+            elif choice == "build":
+                from build_bundle import rebuild_bundle
+                info = rebuild_bundle()
+                print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
+                auto_sync_github("rebuild bundle ZIP")
+            elif choice in ("2", "status"):
+                render_full_status(results_dir, check_remote=False)
+            elif choice in ("f", "flow"):
+                render_flow_diagram()
+            elif choice in ("3a", "stage-q", "q-stage"):
+                _push_stages_flow(console, handlers, ["q"], default_resume=False)
+            elif choice in ("3b", "stage-joern", "joern-stage"):
+                _push_stages_flow(console, handlers, ["joern"], default_resume=True)
+            elif choice in ("3c", "stage-d", "d-stage"):
+                _push_stages_flow(console, handlers, ["d"], default_resume=True)
+            elif choice in ("4", "pull"):
                 handlers["pull"](wait=True)
-            elif choice == "4":
+            elif choice in ("5", "run-all", "run_all", "push"):
+                _push_stages_flow(console, handlers, list(VALID_STAGES), default_resume=False)
+            elif choice in ("r", "resume"):
+                _do_resume_wizard(handlers, results_dir)
+            elif choice in ("6", "report"):
                 _show_latest_results(results_dir)
-            elif choice == "5":
-                if _ask_yes_no("Xóa tài khoản & cấu hình Kaggle hiện tại để về trạng thái chưa thiết lập?", default=False):
-                    handlers["reset"]()
-                    print("Đã reset: tài khoản & cấu hình Kaggle đã trở về mặc định.")
+            elif choice in ("7", "inspect"):
+                inspect_run_samples(results_dir, interactive=True)
+            elif choice == "8":
+                _do_trace_audit_submenu()
+            elif choice == "trace":
+                from run_pipeline import cmd_trace
+                cmd_trace()
+            elif choice == "audit":
+                from run_pipeline import cmd_audit
+                cmd_audit()
+            elif choice in ("9", "identity"):
+                manage_git_identity(repo_dir=ROOT, interactive=True)
+            elif choice in ("10", "sync"):
+                sync_github_repo(repo_dir=ROOT, interactive=True)
+            elif choice == "runs":
+                list_runs_table(results_dir)
+            elif choice in ("11", "clean"):
+                clean_results(results_dir, mode="interactive")
             else:
-                print("Lựa chọn không hợp lệ. Chọn từ 0 đến 5.")
+                print("Lựa chọn không hợp lệ. Nhập 1, 2, f, 3a-3c, 4, 5, r, 6-11, menu, clear, help hoặc 0 để thoát.")
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
             print(f"Lỗi: {error}", file=sys.stderr)
         except KeyboardInterrupt:
             print("\nĐã hủy thao tác hiện tại.")
-        print()

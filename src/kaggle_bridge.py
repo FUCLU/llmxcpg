@@ -13,6 +13,7 @@ NOTEBOOKS_DIR = ROOT / "notebooks"
 NOTEBOOK_PATH = NOTEBOOKS_DIR / "llmxcpg_full_pipeline.ipynb"
 METADATA_PATH = NOTEBOOKS_DIR / "kernel-metadata.json"
 VALID_DATASETS = ("sven", "reposvul", "formai", "primevul")
+VALID_STAGES = ("q", "joern", "d")
 
 
 def load_config() -> dict:
@@ -30,6 +31,20 @@ def load_config() -> dict:
 def save_config(cfg: dict) -> None:
     """Persist local config.json atomically."""
     write_json(CONFIG_PATH, cfg)
+
+
+def get_auto_sync_github(cfg: dict | None = None) -> bool:
+    """Return whether automatic GitHub commit/push after key steps is enabled."""
+    data = load_config() if cfg is None else cfg
+    return bool(data.get("auto_sync_github", True))
+
+
+def update_auto_sync_github(enabled: bool) -> dict:
+    """Persist auto_sync_github toggle in config.json."""
+    cfg = load_config()
+    cfg["auto_sync_github"] = bool(enabled)
+    save_config(cfg)
+    return cfg
 
 
 def kaggle_env(cfg: dict | None = None) -> dict:
@@ -118,25 +133,6 @@ def update_kaggle_config(kernel: str | None = None, bundle_dataset: str | None =
     return cfg
 
 
-def reset_auth() -> None:
-    """Clear saved Kaggle credentials, connection cache, and reset kernel metadata."""
-    for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json"):
-        try:
-            if path.is_file():
-                path.unlink()
-        except OSError:
-            pass
-    for name in ("kaggle.json", "access_token"):
-        try:
-            target = Path.home() / ".kaggle" / name
-            if target.is_file():
-                target.unlink()
-        except OSError:
-            pass
-    set_notebook_token(None)
-    sync_kernel_metadata({})
-
-
 def resolve_kernel(cli_kernel: str | None = None, connection_path: Path | None = None) -> str | None:
     """Resolve kernel slug from CLI arg, env, config.json, or legacy connection.json."""
     cfg = load_config()
@@ -201,22 +197,32 @@ def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = 
 
 
 def current_notebook_target() -> dict:
-    """Read DATASETS and RUN_LABEL currently configured in the notebook."""
+    """Read DATASETS, STAGES, RUN_LABEL, LIMIT, AUTO_RESUME, and RETRY_FAILED_QUERIES from notebook."""
+    default = {"datasets": [], "stages": list(VALID_STAGES), "run_label": "", "limit": None, "auto_resume": False, "retry_q_errors": False}
     if not NOTEBOOK_PATH.is_file():
-        return {"datasets": [], "run_label": ""}
+        return default
     try:
         nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
         cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
         if not cell:
-            return {"datasets": [], "run_label": ""}
+            return default
         src = "".join(cell.get("source", []))
         ds_match = re.search(r'^DATASETS\s*=\s*(\[[^\]]*\])', src, re.M)
+        st_match = re.search(r'^STAGES\s*=\s*(\[[^\]]*\])', src, re.M)
         lbl_match = re.search(r'^RUN_LABEL\s*=\s*["\']([^"\']+)["\']', src, re.M)
-        datasets = json.loads(ds_match.group(1)) if ds_match else []
-        run_label = lbl_match.group(1) if lbl_match else ""
-        return {"datasets": datasets, "run_label": run_label}
+        lim_match = re.search(r'^LIMIT\s*=\s*(None|\d+)', src, re.M)
+        res_match = re.search(r'^AUTO_RESUME\s*=\s*(True|False)', src, re.M)
+        ret_match = re.search(r'^RETRY_FAILED_QUERIES\s*=\s*(True|False)', src, re.M)
+        return {
+            "datasets": json.loads(ds_match.group(1)) if ds_match else [],
+            "stages": json.loads(st_match.group(1)) if st_match else list(VALID_STAGES),
+            "run_label": lbl_match.group(1) if lbl_match else "",
+            "limit": None if (not lim_match or lim_match.group(1) == "None") else int(lim_match.group(1)),
+            "auto_resume": bool(res_match and res_match.group(1) == "True"),
+            "retry_q_errors": bool(ret_match and ret_match.group(1) == "True"),
+        }
     except (OSError, ValueError):
-        return {"datasets": [], "run_label": ""}
+        return default
 
 
 def _replace_nb_assign(lines: list[str], var_name: str, py_value_repr: str) -> list[str]:
@@ -236,10 +242,11 @@ def _replace_nb_assign(lines: list[str], var_name: str, py_value_repr: str) -> l
     return out
 
 
-def configure_notebook(datasets: list[str] | None = None, run_label: str | None = None,
-                       checkpoint_dataset: str | None = None, auto_resume: bool | None = None,
+def configure_notebook(datasets: list[str] | None = None, stages: list[str] | None = None,
+                       run_label: str | None = None, checkpoint_dataset: str | None = None,
+                       auto_resume: bool | None = None, retry_q_errors: bool | None = None,
                        limit: int | None = None, clear_limit: bool = False) -> dict:
-    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for per-dataset or checkpoint runs."""
+    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for per-dataset, per-stage, or resume runs."""
     nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
     cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
     if cell is None:
@@ -251,7 +258,11 @@ def configure_notebook(datasets: list[str] | None = None, run_label: str | None 
             raise ValueError(f"datasets phải thuộc {VALID_DATASETS} và không trùng lặp.")
         lines = _replace_nb_assign(lines, "DATASETS", json.dumps(datasets))
         if run_label is None:
-            run_label = "full_test_final" if len(datasets) == 4 else f"test_{'_'.join(datasets)}"
+            run_label = "all_4_test" if len(datasets) == 4 else f"test_{'_'.join(datasets)}"
+    if stages is not None:
+        if len(set(stages)) != len(stages) or any(s not in VALID_STAGES for s in stages):
+            raise ValueError(f"stages phải thuộc {VALID_STAGES} và không trùng lặp.")
+        lines = _replace_nb_assign(lines, "STAGES", json.dumps(stages))
     if run_label is not None:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", run_label):
             raise ValueError("run-label chỉ dùng chữ, số, dấu gạch dưới hoặc gạch ngang.")
@@ -261,6 +272,8 @@ def configure_notebook(datasets: list[str] | None = None, run_label: str | None 
         lines = _replace_nb_assign(lines, "CHECKPOINT_DATASET", val)
     if auto_resume is not None:
         lines = _replace_nb_assign(lines, "AUTO_RESUME", "True" if auto_resume else "False")
+    if retry_q_errors is not None:
+        lines = _replace_nb_assign(lines, "RETRY_FAILED_QUERIES", "True" if retry_q_errors else "False")
     if clear_limit:
         lines = _replace_nb_assign(lines, "LIMIT", "None")
     elif limit is not None:
@@ -270,8 +283,8 @@ def configure_notebook(datasets: list[str] | None = None, run_label: str | None 
 
     cell["source"] = lines
     atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-    return {"datasets": datasets, "run_label": run_label, "checkpoint_dataset": checkpoint_dataset,
-            "auto_resume": auto_resume, "limit": None if clear_limit else limit}
+    return {"datasets": datasets, "stages": stages, "run_label": run_label, "checkpoint_dataset": checkpoint_dataset,
+            "auto_resume": auto_resume, "retry_q_errors": retry_q_errors, "limit": None if clear_limit else limit}
 
 
 def set_notebook_token(token: str | None) -> None:
@@ -289,6 +302,22 @@ def set_notebook_token(token: str | None) -> None:
     atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
+def _run_with_spinner(description: str, cmd: list[str], env: dict) -> subprocess.CompletedProcess:
+    """Run a Kaggle CLI command with a live Rich spinner and elapsed timer."""
+    try:
+        from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[bold cyan]{task.description}"),
+            TimeElapsedColumn(),
+        ) as progress:
+            progress.add_task(description, total=None)
+            return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    except ImportError:
+        print(description, flush=True)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+
+
 def push_notebook(command: list[str], cfg: dict | None = None, inject_token: bool = True) -> str:
     """Push notebook and metadata to Kaggle, keeping local notebook clean of tokens."""
     cfg = load_config() if cfg is None else cfg
@@ -298,8 +327,7 @@ def push_notebook(command: list[str], cfg: dict | None = None, inject_token: boo
     if use_token:
         set_notebook_token(token)
     try:
-        result = subprocess.run([*command, "kernels", "push", "-p", str(NOTEBOOKS_DIR)],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        result = _run_with_spinner("Đang đẩy notebook lên Kaggle...", [*command, "kernels", "push", "-p", str(NOTEBOOKS_DIR)], env)
         output = (result.stdout + "\n" + result.stderr).strip()
         if result.returncode:
             raise RuntimeError(f"Đẩy notebook thất bại:\n{output}")
@@ -315,11 +343,39 @@ def _dataset_exists(command: list[str], dataset: str, env: dict) -> bool:
     return res.returncode == 0
 
 
-def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None) -> dict:
-    """Create bundle and checkpoint Datasets on Kaggle if they do not exist yet."""
+def _bundle_identity(bundle_zip: Path) -> dict:
+    """Compute SHA-256 and manifest bundle_id of data/llmxcpg_full_pipeline_bundle.zip."""
+    import hashlib
+    import zipfile
+
+    digest = hashlib.sha256(bundle_zip.read_bytes()).hexdigest()
+    bundle_id = ""
+    try:
+        with zipfile.ZipFile(bundle_zip, "r") as zf:
+            manifest = json.loads(zf.read("bundle_manifest.json"))
+            bundle_id = str(manifest.get("bundle_id", ""))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        pass
+    return {"bundle_sha256": digest, "bundle_id": bundle_id}
+
+
+def _ensure_local_bundle_synced() -> None:
+    """Rebuild bundle ZIP automatically if workspace reproduction/prompts/queries changed."""
+    try:
+        from build_bundle import check_bundle, rebuild_bundle
+        info = check_bundle()
+        if not info.get("workspace_in_sync", True):
+            rebuild_bundle()
+    except ImportError:
+        pass
+
+
+def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None, force_upload: bool = False) -> dict:
+    """Create or update bundle and checkpoint Datasets on Kaggle when needed."""
     import shutil
     import tempfile
 
+    _ensure_local_bundle_synced()
     cfg = load_config() if cfg is None else cfg
     kcfg = cfg.setdefault("kaggle", {})
     env = kaggle_env(cfg)
@@ -337,14 +393,28 @@ def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None) -> dict:
     bundle_ds = str(kcfg.get("bundle_dataset", "")).strip()
     ckpt_ds = str(kcfg.get("checkpoint_dataset", "")).strip()
     bundle_zip = ROOT / "data/llmxcpg_full_pipeline_bundle.zip"
+    upload_state_path = ROOT / "results/kaggle/bundle_upload.json"
     report = {}
 
     if bundle_ds and not bundle_ds.startswith("YOUR_"):
-        if _dataset_exists(command, bundle_ds, env):
-            report["bundle_dataset"] = f"Đã có sẵn: {bundle_ds}"
+        if not bundle_zip.is_file():
+            raise FileNotFoundError(f"Không tìm thấy {bundle_zip}")
+        ident = _bundle_identity(bundle_zip)
+        saved_upload = {}
+        if upload_state_path.is_file():
+            try:
+                saved_upload = json.loads(upload_state_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                saved_upload = {}
+        exists = _dataset_exists(command, bundle_ds, env)
+        already_synced = (
+            not force_upload
+            and saved_upload.get("bundle_dataset") == bundle_ds
+            and saved_upload.get("bundle_sha256") == ident["bundle_sha256"]
+        )
+        if exists and already_synced:
+            report["bundle_dataset"] = f"Đã đồng bộ ({ident['bundle_id'][:12]}): {bundle_ds}"
         else:
-            if not bundle_zip.is_file():
-                raise FileNotFoundError(f"Không tìm thấy {bundle_zip}")
             with tempfile.TemporaryDirectory() as tmp:
                 stage = Path(tmp)
                 shutil.copyfile(bundle_zip, stage / bundle_zip.name)
@@ -353,11 +423,26 @@ def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None) -> dict:
                     "id": bundle_ds,
                     "licenses": [{"name": "Apache-2.0"}],
                 })
-                res = subprocess.run([*command, "datasets", "create", "-p", str(stage), "--dir-mode", "zip"],
-                                     capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
-                if res.returncode:
-                    raise RuntimeError(f"Tạo Bundle Dataset thất bại:\n{(res.stdout + res.stderr).strip()}")
-            report["bundle_dataset"] = f"Đã tạo & upload: {bundle_ds}"
+                if exists:
+                    msg = f"Sync bundle {ident['bundle_id'][:12] or ident['bundle_sha256'][:12]}"
+                    res = _run_with_spinner(
+                        f"Đang cập nhật Bundle ZIP lên Kaggle ({bundle_ds})...",
+                        [*command, "datasets", "version", "-p", str(stage), "-m", msg, "--dir-mode", "zip"],
+                        env,
+                    )
+                    if res.returncode:
+                        raise RuntimeError(f"Cập nhật Bundle Dataset thất bại:\n{(res.stdout + res.stderr).strip()}")
+                    report["bundle_dataset"] = f"Đã cập nhật version mới ({ident['bundle_id'][:12]}): {bundle_ds}"
+                else:
+                    res = _run_with_spinner(
+                        f"Đang tạo & upload Bundle ZIP lên Kaggle ({bundle_ds})...",
+                        [*command, "datasets", "create", "-p", str(stage), "--dir-mode", "zip"],
+                        env,
+                    )
+                    if res.returncode:
+                        raise RuntimeError(f"Tạo Bundle Dataset thất bại:\n{(res.stdout + res.stderr).strip()}")
+                    report["bundle_dataset"] = f"Đã tạo & upload ({ident['bundle_id'][:12]}): {bundle_ds}"
+            write_json(upload_state_path, {"bundle_dataset": bundle_ds, **ident})
 
     if ckpt_ds and not ckpt_ds.startswith("YOUR_"):
         if _dataset_exists(command, ckpt_ds, env):

@@ -1,4 +1,4 @@
-"""Pull saved Kaggle outputs or import a downloaded full-pipeline ZIP."""
+"""Pull saved Kaggle outputs, push stage-by-stage runs, or resume interrupted runs."""
 import argparse
 from datetime import datetime
 import json
@@ -14,10 +14,11 @@ from urllib.parse import urlparse
 import zipfile
 
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
+from src.git_identity import auto_sync_github
 from src.kaggle_bridge import (
-    VALID_DATASETS, configure_notebook, ensure_kaggle_datasets, kaggle_env,
-    load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
-    sync_kernel_metadata, update_kaggle_config,
+    VALID_DATASETS, VALID_STAGES, configure_notebook, ensure_kaggle_datasets, get_auto_sync_github,
+    kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
+    sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 
@@ -155,7 +156,7 @@ def select_archive(artifacts, run_name=None):
     if len(checkpoints) == 1 and not run_name:
         print("Chưa có export cuối; nhập checkpoint từng phần đã lưu.")
         return checkpoints[0]
-    raise FileNotFoundError("Không có ZIP full pipeline. Hãy Save Version → Save & Run All trên Kaggle, "
+    raise FileNotFoundError("Không có ZIP kết quả pipeline. Hãy Save Version → Save & Run All trên Kaggle, "
                             "đợi version có Output rồi pull lại; Run All trong editor chưa đủ để API lấy file.")
 
 
@@ -178,7 +179,7 @@ def extract_run(source, destination):
             names.add(name)
         required = {"suite_config.json", "suite_metrics.json", "dataset_metrics.csv", "all_predictions.csv", "unclassified_sources.csv"}
         if not required.issubset(names):
-            raise ValueError("ZIP thiếu kết quả full pipeline; không dùng ZIP D-only hoặc bundle Input.")
+            raise ValueError("ZIP thiếu kết quả pipeline (cần _export.zip); không dùng ZIP D-only hoặc bundle Input.")
         config = json.loads(archive.read("suite_config.json"))
         metrics = json.loads(archive.read("suite_metrics.json"))
         selected = config.get("datasets", [])
@@ -195,7 +196,21 @@ def extract_run(source, destination):
         from src.result_report import result_table
         result_table(metrics)
         destination.mkdir(parents=True, exist_ok=False)
-        archive.extractall(destination)
+        members = archive.infolist()
+        try:
+            from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
+            with Progress(
+                TextColumn("[bold cyan]{task.description}"),
+                BarColumn(),
+                TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+                TimeElapsedColumn(),
+            ) as progress:
+                task = progress.add_task(f"Giải nén {source.name}...", total=len(members))
+                for member in members:
+                    archive.extract(member, destination)
+                    progress.advance(task)
+        except ImportError:
+            archive.extractall(destination)
     return save_result_table(destination)
 
 
@@ -206,7 +221,7 @@ def import_results(source, session, results_dir, kernel=None):
     selected = suite_cfg.get("datasets", [])
     ds_tag = "all_4" if len(selected) == 4 else ("_".join(selected) or "unknown")
     stamp = Path(session).name
-    tagged_session = Path(results_dir) / "kaggle" / f"{stamp}_{ds_tag}"
+    tagged_session = Path(results_dir) / "runs" / f"{stamp}_{ds_tag}"
     tagged_session.parent.mkdir(parents=True, exist_ok=True)
     if tagged_session != Path(session) and not tagged_session.exists():
         Path(session).replace(tagged_session)
@@ -214,17 +229,13 @@ def import_results(source, session, results_dir, kernel=None):
         run_dir = session / "run"
         source = session / "artifacts" / Path(source).name
 
-    for ds_name in selected:
-        ds_src = run_dir / ds_name
-        if ds_src.is_dir():
-            ds_dest = Path(results_dir) / "datasets" / ds_name / stamp
-            ds_dest.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(ds_src, ds_dest, dirs_exist_ok=True)
-
     write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "datasets": selected,
                                                 "downloaded_at": datetime.now().astimezone().isoformat(),
                                                 "run_dir": str(run_dir.resolve()), "archive": str(Path(source).resolve()),
                                                 "pipeline_status": table["status"]})
+    from src.results_manager import generate_markdown_summary, update_datasets_index
+    update_datasets_index(results_dir)
+    summary_path = generate_markdown_summary(results_dir)
     print_result_table(table)
     try:
         from rich import box
@@ -234,10 +245,10 @@ def import_results(source, session, results_dir, kernel=None):
         now_str = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         root_tree = Tree(f"[bold cyan]{Path(results_dir).resolve()}[/] [dim]• Thu hoạch lúc: {now_str}[/]")
         root_tree.add("[bold green]latest.json[/] [dim](Con trỏ tới lần chạy gần nhất)[/]")
-        ds_branch = root_tree.add("[bold yellow]datasets/[/] [dim]• Tách riêng theo từng bộ dữ liệu & thời gian[/]")
-        for ds_name in selected:
-            ds_branch.add(f"[white]{ds_name}/{stamp}/[/]")
-        kg_branch = root_tree.add(f"[bold cyan]kaggle/{stamp}_{ds_tag}/[/]")
+        root_tree.add("[bold green]datasets_index.json[/] [dim](Ánh xạ lượt mới nhất của từng dataset)[/]")
+        if summary_path:
+            root_tree.add("[bold green]RESULTS_SUMMARY.md[/] [dim](Báo cáo Markdown tổng hợp các dataset)[/]")
+        kg_branch = root_tree.add(f"[bold cyan]runs/{stamp}_{ds_tag}/[/] [dim](lưu 1 bản duy nhất, không nhân đôi)[/]")
         kg_branch.add("[white]artifacts/[/] [dim](ZIP gốc tải từ Kaggle)[/]")
         kg_branch.add("[white]run/[/] [dim](table_results.json, CSV, query, slice và log)[/]")
         Console().print(Panel(root_tree, title="[bold green]CẤU TRÚC KẾT QUẢ THU HOẠCH TỪ KAGGLE[/]", box=box.ROUNDED, border_style="green"))
@@ -245,13 +256,14 @@ def import_results(source, session, results_dir, kernel=None):
         print("\nCẤU TRÚC KẾT QUẢ ĐÃ LẤY VỀ MÁY")
         print(str(Path(results_dir).resolve()))
         print("  |- latest.json")
-        print("  |- datasets/")
-        for ds_name in selected:
-            print(f"  |    `- {ds_name}/{stamp}/")
-        print(f"  `- kaggle/{stamp}_{ds_tag}/")
+        print("  |- datasets_index.json")
+        if summary_path:
+            print("  |- RESULTS_SUMMARY.md")
+        print(f"  `- runs/{stamp}_{ds_tag}/")
     print("ĐÃ LƯU KẾT QUẢ VỀ MÁY:", run_dir.resolve())
     if table["status"] != "FINISHED":
-        print("Lượt pipeline còn thiếu kết quả; xem unclassified_sources.csv và log trong run/.")
+        print("Lượt pipeline còn mẫu lỗi/thiếu; chạy 'python cli.py trace' hoặc 'python cli.py inspect' để xem chi tiết.")
+    auto_sync_github(f"pull Kaggle results ({ds_tag})")
     return run_dir
 
 
@@ -291,10 +303,12 @@ def _handle_config(args):
                                    checkpoint_dataset=args.checkpoint_dataset)
     else:
         cfg = load_config()
+    if getattr(args, "auto_sync", None) is not None:
+        cfg = update_auto_sync_github(args.auto_sync == "on")
     kcfg = dict(cfg.get("kaggle", {}))
     if kcfg.get("key"):
         kcfg["key"] = kcfg["key"][:6] + "..." if len(kcfg["key"]) > 6 else "***"
-    print(json.dumps({"kaggle": kcfg}, ensure_ascii=False, indent=2))
+    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg)}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -313,21 +327,29 @@ def _handle_push(args, results_dir):
     extra_datasets = [ckpt_ds] if args.auto_resume and ckpt_ds else None
     patch_info = configure_notebook(
         datasets=args.datasets,
+        stages=getattr(args, "stages", None),
         run_label=args.run_label,
         checkpoint_dataset=ckpt_ds,
         auto_resume=args.auto_resume if args.auto_resume is not None else None,
+        retry_q_errors=getattr(args, "retry_q_errors", None),
         limit=args.limit,
         clear_limit=args.clear_limit,
     )
     meta = sync_kernel_metadata(cfg, kernel_override=kernel, extra_datasets=extra_datasets)
     ds_label = ", ".join(patch_info["datasets"] or []) or "giữ nguyên"
+    st_label = " → ".join(patch_info["stages"] or []) or "giữ nguyên"
     lbl_text = patch_info["run_label"] or "giữ nguyên"
     attached = ", ".join(meta["dataset_sources"]) if meta["dataset_sources"] else "(chưa gắn)"
-    _ui(f"✔ Đã cấu hình notebook: Dataset=[{ds_label}] | Label=[{lbl_text}] | Kernel=[{meta['id']}] | Input=[{attached}]", "green")
+    _ui(f"✔ Đã cấu hình notebook: Dataset=({ds_label}) | Stages=({st_label}) | Label=({lbl_text}) | Kernel=({meta['id']}) | Input=({attached})", "green")
     if args.dry_run:
         _ui("Dry-run: chưa đẩy lên Kaggle.", "yellow")
         return 0
-    out = push_notebook(kaggle_command(), cfg)
+    cmd = kaggle_command()
+    if not getattr(args, "skip_dataset_sync", False):
+        report = ensure_kaggle_datasets(cmd, cfg)
+        for k, v in report.items():
+            _ui(f"  • {k}: {v}", "dim")
+    out = push_notebook(cmd, cfg)
     if out:
         _ui(out, "dim")
     write_json(config_path, {"kernel": kernel})
@@ -347,18 +369,49 @@ def _handle_push(args, results_dir):
         print(f"  1. Mở https://www.kaggle.com/code/{kernel}")
         print("  2. Chọn GPU T4 x2 và bật Internet.")
         print("  3. Chọn Save Version -> Save & Run All, rồi trên máy chạy: python cli.py pull --wait")
+    auto_sync_github(f"push Kaggle ({ds_label} | {st_label})")
     return 0
+
+
+def _handle_resume(args, results_dir):
+    from src.inspect_artifacts import diagnose_resume_state
+    target_ds = getattr(args, "dataset", None)
+    diag = diagnose_resume_state(results_dir, dataset=target_ds)
+    if not diag.get("has_run"):
+        raise ValueError(diag["reason"] + " Hãy chạy 'python cli.py push' hoặc 'stage-q' trước.")
+    _ui(f"Chẩn đoán tiến độ gần nhất ({diag['run_dir']}):", "bold cyan")
+    for st_name, st_detail in diag["stages_done"].items():
+        _ui(f"  • Stage {st_name.upper():<5}: {st_detail}", "white")
+    _ui(f"  → {diag['reason']}", "yellow")
+    stages = args.stages or diag["pending_stages"] or list(VALID_STAGES)
+    datasets = [target_ds] if target_ds else diag["datasets"]
+    push_args = argparse.Namespace(
+        kernel=args.kernel,
+        datasets=datasets,
+        stages=stages,
+        run_label=None,
+        checkpoint_dataset=args.checkpoint_dataset,
+        no_checkpoint=False,
+        auto_resume=True,
+        retry_q_errors=args.retry_q_errors,
+        limit=args.limit,
+        clear_limit=(args.limit is None),
+        dry_run=args.dry_run,
+        skip_dataset_sync=args.skip_dataset_sync,
+    )
+    rc = _handle_push(push_args, results_dir)
+    if rc == 0 and not args.dry_run and getattr(args, "wait", False):
+        return main(["pull", "--wait", "--poll-seconds", "15", "--results-dir", str(results_dir)])
+    return rc
 
 
 def _handle_status(args, results_dir):
+    from src.status_dashboard import render_full_status
     config_path = results_dir / "kaggle/connection.json"
-    value = resolve_kernel(args.kernel, config_path)
-    if not value:
-        raise ValueError("Chưa có kernel. Dùng: python cli.py status --kernel owner/notebook")
-    kernel = normalize_kernel(value)
-    out = call_kaggle(kaggle_command(), ["kernels", "status", kernel])
-    print(out)
-    return 0
+    if args.kernel:
+        kernel = normalize_kernel(args.kernel)
+        write_json(config_path, {"kernel": kernel})
+    return render_full_status(results_dir, check_remote=True)
 
 
 def main(argv=None):
@@ -371,32 +424,55 @@ def main(argv=None):
 
     commands.add_parser("repl", help="Mở giao diện menu tương tác (mặc định khi chạy không tham số)")
 
-    auth = commands.add_parser("auth", help="Lưu tài khoản và API token Kaggle vào config.json và ~/.kaggle")
-    auth.add_argument("--username", help="Kaggle username")
-    auth.add_argument("--key", help="Kaggle API token")
+    status_cmd = commands.add_parser("status", help="Xem tổng quan trạng thái hệ thống, Git commit, tiến độ 4 Stage và Kaggle")
+    status_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
+    status_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
-    commands.add_parser("reset", help="Xóa tài khoản & cấu hình Kaggle đã lưu, đưa về trạng thái chưa thiết lập")
+    commands.add_parser("flow", help="Vẽ sơ đồ luồng dữ liệu LLMxCPG (đầu vào & đầu ra từng Stage)")
 
-    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset")
-    cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
-    cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
-    cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
-
-    push = commands.add_parser("push", help="Cấu hình tập dataset/checkpoint trong notebook và đẩy lên Kaggle")
+    push = commands.add_parser("push", help="Chọn Dataset / Stage / Limit và đẩy notebook lên Kaggle")
     push.add_argument("--kernel", help="owner/notebook (mặc định lấy từ config.json)")
     push.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, help="Chọn 1 hoặc nhiều tập: sven reposvul formai primevul")
+    push.add_argument("--stages", nargs="+", choices=VALID_STAGES, help="Chọn stage chạy trên Kaggle: q joern d (mặc định: cả 3)")
     push.add_argument("--run-label", help="Tên lượt chạy (mặc định tự đặt theo --datasets)")
     push.add_argument("--checkpoint-dataset", help="Dataset Kaggle tự đẩy checkpoint (owner/slug)")
     push.add_argument("--no-checkpoint", action="store_true", help="Tắt đẩy checkpoint lên Kaggle Dataset (CHECKPOINT_DATASET = None)")
     push.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=None, help="Bật/tắt AUTO_RESUME từ checkpoint gắn vào")
+    push.add_argument("--retry-q-errors", action=argparse.BooleanOptionalAction, default=None, help="Thử lại các mẫu trước đó bị q_error")
     push.add_argument("--limit", type=int, help="Giới hạn số mẫu test thử mỗi dataset")
     push.add_argument("--clear-limit", action="store_true", help="Đặt lại LIMIT = None (chạy toàn bộ)")
     push.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật file notebook/metadata, chưa push")
+    push.add_argument("--skip-dataset-sync", action="store_true", help="Bỏ qua kiểm tra/cập nhật Bundle Dataset lên Kaggle")
     push.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
-    status_cmd = commands.add_parser("status", help="Xem trạng thái kernel trên Kaggle")
-    status_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
-    status_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+    for cmd_name, cmd_help in (
+        ("stage-q", "Chỉ chạy Stage 1 (LLMxCPG-Q: sinh CPGQL) trên Kaggle"),
+        ("stage-joern", "Chỉ chạy Stage 2 (Joern: cắt Backward Slice) trên Kaggle"),
+        ("stage-d", "Chỉ chạy Stage 3 (LLMxCPG-D: chấm xác suất & Yes/No) trên Kaggle"),
+        ("run-all", "Chạy liền mạch Stage 1 (Q) -> Stage 2 (Joern) -> Stage 3 (D) -> Export"),
+    ):
+        st_cmd = commands.add_parser(cmd_name, help=cmd_help)
+        st_cmd.add_argument("--kernel", help="owner/notebook (mặc định lấy từ config.json)")
+        st_cmd.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, required=False, default=["primevul"], help="Chọn tập TEST")
+        st_cmd.add_argument("--limit", type=int, help="Giới hạn số mẫu test nhanh")
+        st_cmd.add_argument("--clear-limit", action="store_true", help="Chạy toàn bộ (LIMIT = None)")
+        st_cmd.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=(cmd_name in ("stage-joern", "stage-d")))
+        st_cmd.add_argument("--retry-q-errors", action=argparse.BooleanOptionalAction, default=False)
+        st_cmd.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật notebook, chưa push")
+        st_cmd.add_argument("--skip-dataset-sync", action="store_true")
+        st_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    resume_cmd = commands.add_parser("resume", help="Chẩn đoán stage còn dở từ kết quả gần nhất và đẩy tiếp lên Kaggle")
+    resume_cmd.add_argument("--kernel", help="owner/notebook")
+    resume_cmd.add_argument("--dataset", choices=VALID_DATASETS, help="Chọn dataset cụ thể cần resume (mặc định: lượt mới nhất)")
+    resume_cmd.add_argument("--stages", nargs="+", choices=VALID_STAGES, help="Ghi đè danh sách stage chạy tiếp (q joern d)")
+    resume_cmd.add_argument("--checkpoint-dataset", help="Checkpoint Dataset (owner/slug)")
+    resume_cmd.add_argument("--retry-q-errors", action="store_true", help="Chạy lại cả các mẫu bị q_error")
+    resume_cmd.add_argument("--limit", type=int, help="Giới hạn số mẫu khi test resume")
+    resume_cmd.add_argument("--wait", action="store_true", help="Chờ Kaggle chạy xong và tự tải về")
+    resume_cmd.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật notebook để kiểm tra, chưa push")
+    resume_cmd.add_argument("--skip-dataset-sync", action="store_true", help="Bỏ qua đồng bộ Bundle Dataset")
+    resume_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     pull = commands.add_parser("pull", help="Kéo Output Kaggle về máy và hiện bảng kết quả")
     source = pull.add_mutually_exclusive_group()
@@ -408,6 +484,48 @@ def main(argv=None):
     pull.add_argument("--run-name", help="Chọn thư mục lượt chạy khi Output chứa nhiều _export.zip")
     pull.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
+    rep_cmd = commands.add_parser("report", help="Hiển thị bảng kết quả & tổng hợp đa dataset (kèm RESULTS_SUMMARY.md)")
+    rep_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    runs_cmd = commands.add_parser("runs", help="Liệt kê các lượt chạy đã tải trong results/ cùng dung lượng")
+    runs_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    clean_cmd = commands.add_parser("clean", help="Dọn bản copy trùng results/datasets/, xóa chọn lọc lượt cũ hoặc dọn toàn bộ")
+    clean_cmd.add_argument("--prune-duplicates", action="store_true", help="Xóa thư mục copy trùng cũ results/datasets/")
+    clean_cmd.add_argument("--run", nargs="+", type=int, help="Xóa theo số thứ tự (#) trong lệnh 'runs'")
+    clean_cmd.add_argument("--all", action="store_true", help="Xóa toàn bộ dữ liệu trong results/")
+    clean_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    insp_cmd = commands.add_parser("inspect", help="Quan sát Query CPGQL (Stage 1), Slice (Stage 2) và Logits (Stage 3)")
+    insp_cmd.add_argument("--dataset", choices=VALID_DATASETS, help="Lọc theo dataset")
+    insp_cmd.add_argument("--status", help="Lọc theo trạng thái (ok, queries_ready, no_paths, q_error...)")
+    insp_cmd.add_argument("--sample", help="Số thứ tự (#) hoặc tên file nguồn muốn xem chi tiết")
+    insp_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
+
+    commands.add_parser("trace", help="Trace log từng stage & nguyên nhân lỗi của các mẫu q_error/no_paths")
+    commands.add_parser("audit", help="Kiểm tra chéo SHA-256, slice, prompt và logits của kết quả gần nhất")
+
+    auth = commands.add_parser("auth", help="Lưu tài khoản và API token Kaggle vào config.json và ~/.kaggle")
+    auth.add_argument("--username", help="Kaggle username")
+    auth.add_argument("--key", help="Kaggle API token")
+
+    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset, auto-sync")
+    cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
+    cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
+    cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
+    cfg_cmd.add_argument("--auto-sync", choices=("on", "off"), help="Bật/tắt tự động commit & push GitHub sau build/push/pull/report")
+
+    commands.add_parser("build", help="Đồng bộ code reproduction/, prompts/, queries/ vào bundle ZIP")
+    commands.add_parser("reset", help="Xóa tài khoản & cấu hình Kaggle đã lưu, đưa về trạng thái chưa thiết lập")
+
+    id_cmd = commands.add_parser("identity", help="Xem hoặc thay đổi danh tính Git commit (user.name, user.email, gh)")
+    id_cmd.add_argument("--name", help="Đặt & khóa Git user.name (--local + config.json)")
+    id_cmd.add_argument("--email", help="Đặt & khóa Git user.email (--local + config.json)")
+    id_cmd.add_argument("--gh-user", help="Chuyển tài khoản gh CLI (gh auth switch --user)")
+    id_cmd.add_argument("--unset", action="store_true", help="Xóa khóa --local và quay về dùng git global")
+
+    commands.add_parser("sync", help="Kiểm tra danh tính commit, commit thay đổi và đẩy lên GitHub")
+
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(raw_argv)
     try:
@@ -418,10 +536,17 @@ def main(argv=None):
                 "normalize_kernel": normalize_kernel,
                 "reset": reset_auth,
                 "setup_datasets": lambda: ensure_kaggle_datasets(kaggle_command()),
-                "push": lambda datasets, auto_resume=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
-                    argparse.Namespace(kernel=None, datasets=datasets, run_label=None, checkpoint_dataset=None,
-                                       no_checkpoint=False, auto_resume=auto_resume, limit=limit,
-                                       clear_limit=clear_limit, dry_run=dry_run),
+                "push": lambda datasets, stages=None, auto_resume=False, retry_q_errors=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
+                    argparse.Namespace(kernel=None, datasets=datasets, stages=stages, run_label=None,
+                                       checkpoint_dataset=None, no_checkpoint=False, auto_resume=auto_resume,
+                                       retry_q_errors=retry_q_errors, limit=limit, clear_limit=clear_limit,
+                                       dry_run=dry_run, skip_dataset_sync=True),
+                    results_dir,
+                ),
+                "resume": lambda dataset=None, stages=None, retry_q_errors=False, limit=None, dry_run=False: _handle_resume(
+                    argparse.Namespace(kernel=None, dataset=dataset, stages=stages, checkpoint_dataset=None,
+                                       retry_q_errors=retry_q_errors, limit=limit, wait=False,
+                                       dry_run=dry_run, skip_dataset_sync=False),
                     results_dir,
                 ),
                 "status": lambda: _handle_status(argparse.Namespace(kernel=None), results_dir),
@@ -429,6 +554,37 @@ def main(argv=None):
                 "pull_zip": lambda path: main(["pull", "--from-zip", str(path)]),
             }
             return run_repl(handlers, results_dir)
+        if args.command == "build":
+            from build_bundle import rebuild_bundle
+            print(json.dumps(rebuild_bundle(), indent=2))
+            auto_sync_github("rebuild bundle ZIP")
+            return 0
+        if args.command == "report":
+            from src.results_manager import print_combined_report
+            rc = print_combined_report(args.results_dir.resolve())
+            if rc == 0:
+                auto_sync_github("update evaluation report")
+            return rc
+        if args.command == "runs":
+            from src.results_manager import list_runs_table
+            list_runs_table(args.results_dir.resolve())
+            return 0
+        if args.command == "clean":
+            from src.results_manager import clean_results
+            res_dir = args.results_dir.resolve()
+            if args.prune_duplicates:
+                return clean_results(res_dir, mode="prune_duplicates")
+            if args.run:
+                return clean_results(res_dir, mode="runs", run_indices=args.run)
+            if args.all:
+                return clean_results(res_dir, mode="all")
+            return clean_results(res_dir, mode="interactive")
+        if args.command == "trace":
+            from run_pipeline import cmd_trace
+            return cmd_trace()
+        if args.command == "audit":
+            from run_pipeline import cmd_audit
+            return cmd_audit()
         if args.command == "auth":
             return _handle_auth(args)
         if args.command == "reset":
@@ -439,8 +595,71 @@ def main(argv=None):
             return _handle_config(args)
         if args.command == "push":
             return _handle_push(args, args.results_dir.resolve())
+        if args.command in ("stage-q", "stage-joern", "stage-d", "run-all"):
+            stage_map = {
+                "stage-q": ["q"],
+                "stage-joern": ["joern"],
+                "stage-d": ["d"],
+                "run-all": list(VALID_STAGES),
+            }
+            push_ns = argparse.Namespace(
+                kernel=args.kernel,
+                datasets=args.datasets,
+                stages=stage_map[args.command],
+                run_label=None,
+                checkpoint_dataset=None,
+                no_checkpoint=False,
+                auto_resume=args.auto_resume,
+                retry_q_errors=args.retry_q_errors,
+                limit=args.limit,
+                clear_limit=args.clear_limit or (args.limit is None),
+                dry_run=args.dry_run,
+                skip_dataset_sync=args.skip_dataset_sync,
+            )
+            return _handle_push(push_ns, args.results_dir.resolve())
+        if args.command == "resume":
+            return _handle_resume(args, args.results_dir.resolve())
+        if args.command == "inspect":
+            from src.inspect_artifacts import inspect_run_samples
+            return inspect_run_samples(
+                args.results_dir.resolve(),
+                dataset=args.dataset,
+                status_filter=args.status,
+                sample_query=args.sample,
+                interactive=(not args.sample and sys.stdin.isatty()),
+            )
         if args.command == "status":
             return _handle_status(args, args.results_dir.resolve())
+        if args.command == "flow":
+            from src.status_dashboard import render_flow_diagram
+            return render_flow_diagram()
+        if args.command == "sync":
+            from src.git_identity import sync_github_repo
+            return 0 if sync_github_repo(repo_dir=ROOT, interactive=True) else 1
+        if args.command == "identity":
+            from src.git_identity import (
+                manage_git_identity,
+                set_repo_git_identity,
+                switch_gh_account,
+                unset_repo_git_identity,
+            )
+            changed = False
+            if args.unset:
+                unset_repo_git_identity(repo_dir=ROOT, clear_cfg=True)
+                print("✔ Đã xóa cấu hình --local (dùng lại git global).")
+                changed = True
+            if args.name or args.email:
+                set_repo_git_identity(args.name or "", args.email or "", repo_dir=ROOT, save_to_cfg=True)
+                print("✔ Đã cập nhật danh tính Git --local.")
+                changed = True
+            if args.gh_user:
+                ok, msg = switch_gh_account(args.gh_user, repo_dir=ROOT)
+                print(msg)
+                if not ok:
+                    return 1
+                changed = True
+            manage_git_identity(repo_dir=ROOT, interactive=(not changed and sys.stdin.isatty()))
+            return 0
 
         if not 1 <= args.poll_seconds <= 60 or args.timeout <= 0:
             parser.error("poll-seconds phải từ 1 đến 60; timeout phải lớn hơn 0.")
@@ -479,12 +698,21 @@ def main(argv=None):
                     ))
                 except ImportError:
                     print(f"\nKÉO DỮ LIỆU KAGGLE (Pull Results)\nNguồn: {kernel}\nThư mục: {artifacts}", flush=True)
+                def _download_output():
+                    try:
+                        return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
+                    except RuntimeError as error:
+                        if "--file-pattern" not in str(error):
+                            raise
+                        return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
+
                 try:
-                    output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
-                except RuntimeError as error:
-                    if "--file-pattern" not in str(error):
-                        raise
-                    output = call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
+                    from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+                    with Progress(SpinnerColumn(), TextColumn("[bold cyan]{task.description}"), TimeElapsedColumn()) as progress:
+                        progress.add_task(f"Đang tải output từ Kaggle ({kernel})...", total=None)
+                        output = _download_output()
+                except ImportError:
+                    output = _download_output()
                 if output:
                     _ui(output, "dim")
                 archive = select_archive(artifacts, args.run_name)

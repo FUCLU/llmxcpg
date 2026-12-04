@@ -5,6 +5,18 @@ from pathlib import Path
 from src.artifact_io import write_json
 
 
+def _compute_fpr(values):
+    """Return FPR from stored metric or confusion matrix when negative samples exist."""
+    if values.get("fpr") is not None:
+        return values.get("fpr")
+    cm = values.get("confusion_matrix") or {}
+    fp, tn = cm.get("fp"), cm.get("tn")
+    if fp is None or tn is None:
+        return None
+    denom = fp + tn
+    return fp / denom if denom else None
+
+
 def result_table(metrics):
     rows = []
     for name, values in [*metrics["datasets"].items(), ("TOTAL (micro)", metrics)]:
@@ -13,8 +25,11 @@ def result_table(metrics):
         rows.append({"Dataset": name.upper() if name in metrics["datasets"] else name,
                      "Precision": values.get("precision"), "Recall": values.get("recall"),
                      "F1-Score": values.get("f1"), "Accuracy": values.get("accuracy"),
+                     "FPR": _compute_fpr(values),
                      "Classified": classified, "Planned": planned,
-                     "Coverage": classified / planned if planned else 0})
+                     "Coverage": classified / planned if planned else 0,
+                     "Confusion": values.get("confusion_matrix") or {},
+                     "StatusCounts": values.get("status_counts") or {}})
     return {"scope": "full_pipeline_four_test_sets", "training": False,
             "evaluation_unit": "source record", "status": run_status(metrics),
             "metric_note": "Metrics exclude failed/unclassified sources; read coverage with scores.",
@@ -38,36 +53,50 @@ def save_result_table(run_dir):
 
 
 def print_result_table(table):
-    headers = ["Dataset", "Precision", "Recall", "F1-Score", "Accuracy", "Classified", "Coverage"]
+    headers = ["Dataset", "Precision", "Recall", "F1-Score", "Accuracy", "FPR", "Classified", "Coverage"]
+    display_headers = ["Dataset", "Prec", "Recall", "F1", "Acc", "FPR", "OK/Tổng", "Cov"]
     rows = []
+    notes = []
     for row in table["rows"]:
-        scores = ["N/A" if row[key] is None else f"{row[key]:.2%}" for key in headers[1:5]]
-        rows.append([row["Dataset"], *scores, f"{row['Classified']}/{row['Planned']}", f"{row['Coverage']:.2%}"])
+        scores = ["N/A" if row.get(key) is None else f"{row[key]:.2%}" for key in headers[1:6]]
+        label = "TOTAL" if row["Dataset"] == "TOTAL (micro)" else row["Dataset"]
+        rows.append([label, *scores, f"{row['Classified']}/{row['Planned']}", f"{row['Coverage']:.2%}"])
+        cm = row.get("Confusion") or {}
+        sc = row.get("StatusCounts") or {}
+        if cm:
+            gaps = [f"{k}={sc[k]}" for k in ("no_paths", "q_error", "joern_error", "d_error") if sc.get(k)]
+            gap_str = (" | Thiếu: " + ", ".join(gaps)) if gaps else ""
+            notes.append(f"  - {label}: TP={cm.get('tp', 0)}, FP={cm.get('fp', 0)}, FN={cm.get('fn', 0)}, TN={cm.get('tn', 0)}{gap_str}")
     try:
         from rich import box
         from rich.console import Console
         from rich.table import Table
         console = Console()
-        rich_table = Table(title="KẾT QUẢ LLMxCPG TỪ KAGGLE (theo bản ghi nguồn)", box=box.ROUNDED, header_style="bold cyan")
-        for idx, h in enumerate(headers):
-            rich_table.add_column(h, justify="left" if idx == 0 else "right", style="bold white" if idx == 0 else None)
+        rich_table = Table(title="KẾT QUẢ LLMxCPG (theo file nguồn)", box=box.ROUNDED, header_style="bold cyan", padding=(0, 1))
+        for idx, h in enumerate(display_headers):
+            rich_table.add_column(h, justify="left" if idx == 0 else "right",
+                                  style="bold white" if idx == 0 else None, no_wrap=True)
         for row in rows:
             rich_table.add_row(*row)
         console.print()
         console.print(rich_table)
+        for line in notes:
+            console.print(f"[dim]{line}[/]")
         status_color = "green" if table["status"] == "FINISHED" else "yellow"
-        console.print(f"Pipeline: [{status_color}]{table['status']}[/] | [dim]Metrics chỉ tính mẫu phân loại thành công; N/A = chưa có số liệu.[/]")
+        console.print(f"Trạng thái: [{status_color}]{table['status']}[/] | [dim]Metrics tính trên mẫu OK; mẫu lỗi/no_paths thể hiện qua Coverage.[/]")
         return
     except ImportError:
         pass
-    widths = [max(len(str(row[i])) for row in [headers, *rows]) for i in range(len(headers))]
+    widths = [max(len(str(row[i])) for row in [display_headers, *rows]) for i in range(len(display_headers))]
     border = "+-" + "-+-".join("-" * width for width in widths) + "-+"
-    print("\nKẾT QUẢ LLMxCPG TỪ KAGGLE (theo bản ghi nguồn)")
+    print("\nKẾT QUẢ LLMxCPG (theo file nguồn)")
     print(border)
-    print("| " + " | ".join(value.ljust(width) for value, width in zip(headers, widths)) + " |")
+    print("| " + " | ".join(value.ljust(width) for value, width in zip(display_headers, widths)) + " |")
     print(border)
     for row in rows:
         print("| " + " | ".join(value.ljust(width) for value, width in zip(row, widths)) + " |")
     print(border)
-    print("Pipeline:", table["status"])
-    print("Metrics chỉ tính mẫu phân loại thành công; N/A = chưa có số liệu.")
+    for line in notes:
+        print(line)
+    print("Trạng thái:", table["status"])
+    print("Metrics tính trên mẫu OK; mẫu lỗi/no_paths thể hiện qua Coverage.")
