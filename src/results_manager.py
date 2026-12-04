@@ -172,10 +172,43 @@ def collect_combined_metrics(results_dir: Path) -> tuple[dict | None, dict[str, 
     return combined, latest_by_ds
 
 
+def _cleanup_empty_result_dirs(results_dir: Path) -> None:
+    """Remove empty session/dataset parent folders left behind under results/kaggle or results/runs."""
+    for root_name in ("kaggle", "runs"):
+        base = results_dir / root_name
+        if not base.is_dir():
+            continue
+        for folder in sorted((p for p in base.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+            try:
+                if not any(folder.iterdir()):
+                    folder.rmdir()
+            except OSError:
+                pass
+        try:
+            if not any(base.iterdir()):
+                base.rmdir()
+        except OSError:
+            pass
+
+
+def _purge_summary_files(results_dir: Path) -> None:
+    for name in ("latest.json", "datasets_index.json", "combined_table.json", "RESULTS_SUMMARY.md"):
+        p = results_dir / name
+        if p.is_file():
+            p.unlink(missing_ok=True)
+
+
 def update_datasets_index(results_dir: Path) -> dict:
-    """Persist lightweight index mapping each dataset to its latest run directory."""
+    """Persist lightweight index mapping each dataset to its latest run directory, or purge if empty."""
     results_dir = Path(results_dir)
     combined, latest_by_ds = collect_combined_metrics(results_dir)
+    if combined is None or not latest_by_ds:
+        for name in ("datasets_index.json", "combined_table.json"):
+            p = results_dir / name
+            if p.is_file():
+                p.unlink(missing_ok=True)
+        return {"updated_at": datetime.now().astimezone().isoformat(), "datasets": {}}
+
     index = {
         "updated_at": datetime.now().astimezone().isoformat(),
         "datasets": {
@@ -192,18 +225,20 @@ def update_datasets_index(results_dir: Path) -> dict:
         },
     }
     write_json(results_dir / "datasets_index.json", index)
-    if combined is not None:
-        table = result_table(combined)
-        table["sources_by_dataset"] = combined["sources_by_dataset"]
-        write_json(results_dir / "combined_table.json", table)
+    table = result_table(combined)
+    table["sources_by_dataset"] = combined["sources_by_dataset"]
+    write_json(results_dir / "combined_table.json", table)
     return index
 
 
 def generate_markdown_summary(results_dir: Path) -> Path | None:
     """Generate results/RESULTS_SUMMARY.md with combined table, confusion matrix, CWE breakdown, and error trace."""
     results_dir = Path(results_dir)
+    summary_path = results_dir / "RESULTS_SUMMARY.md"
     combined, latest_by_ds = collect_combined_metrics(results_dir)
     if not combined:
+        if summary_path.is_file():
+            summary_path.unlink(missing_ok=True)
         return None
 
     table = result_table(combined)
@@ -311,10 +346,14 @@ def generate_markdown_summary(results_dir: Path) -> Path | None:
 
 
 def print_combined_report(results_dir: Path) -> int:
-    """Print latest run table, combined multi-dataset table (when >1 dataset), and update RESULTS_SUMMARY.md."""
+    """Synchronize indexes with disk state, print latest & combined tables, and update RESULTS_SUMMARY.md."""
     results_dir = Path(results_dir)
-    update_datasets_index(results_dir)
-    summary_path = generate_markdown_summary(results_dir)
+    sync_results_state(results_dir)
+    runs = discover_runs(results_dir)
+    if not runs:
+        print("Chưa có kết quả nào trong results/.")
+        return 1
+    summary_path = results_dir / "RESULTS_SUMMARY.md"
     latest_dir = _latest_run_path(results_dir)
     if not latest_dir or not (latest_dir / "suite_metrics.json").is_file():
         combined, _ = collect_combined_metrics(results_dir)
@@ -331,7 +370,7 @@ def print_combined_report(results_dir: Path) -> int:
             print_result_table(result_table(combined))
             for ds, info in latest_by_ds.items():
                 print(f"  • {ds.upper()}: {info['stamp']}")
-    if summary_path:
+    if summary_path.is_file():
         print(f"Đã cập nhật báo cáo Markdown: {summary_path}")
     return 0
 
@@ -339,6 +378,7 @@ def print_combined_report(results_dir: Path) -> int:
 def list_runs_table(results_dir: Path) -> list[dict]:
     """Render Rich or plain table of all downloaded runs and legacy duplicate folders."""
     results_dir = Path(results_dir)
+    sync_results_state(results_dir)
     runs = discover_runs(results_dir)
     dup_dir = results_dir / "datasets"
     dup_bytes = _dir_size_bytes(dup_dir) if dup_dir.is_dir() else 0
@@ -382,27 +422,36 @@ def list_runs_table(results_dir: Path) -> list[dict]:
     return runs
 
 
-def _refresh_latest_pointer(results_dir: Path) -> None:
+def sync_results_state(results_dir: Path) -> None:
+    """Reconcile latest.json, datasets_index.json, combined_table.json, and RESULTS_SUMMARY.md with disk runs."""
+    results_dir = Path(results_dir)
+    _cleanup_empty_result_dirs(results_dir)
     runs = discover_runs(results_dir)
     if not runs:
-        for name in ("latest.json", "datasets_index.json", "combined_table.json", "RESULTS_SUMMARY.md"):
-            p = results_dir / name
-            if p.is_file():
-                p.unlink()
+        _purge_summary_files(results_dir)
         return
-    newest = runs[0]
-    table = save_result_table(newest["run_dir"])
-    archives = sorted((newest["session_dir"] / "artifacts").glob("*.zip")) if (newest["session_dir"] / "artifacts").is_dir() else []
-    write_json(results_dir / "latest.json", {
-        "kernel": None,
-        "datasets": newest["datasets"],
-        "downloaded_at": datetime.now().astimezone().isoformat(),
-        "run_dir": str(newest["run_dir"].resolve()),
-        "archive": str(archives[0].resolve()) if archives else "",
-        "pipeline_status": table["status"],
-    })
+
+    existing_latest = _read_json(results_dir / "latest.json")
+    existing_run = Path(existing_latest["run_dir"]).resolve() if isinstance(existing_latest, dict) and existing_latest.get("run_dir") else None
+    valid_dirs = {r["run_dir"].resolve() for r in runs}
+    chosen = next((r for r in runs if r["run_dir"].resolve() == existing_run), None) if existing_run in valid_dirs else runs[0]
+    if existing_run not in valid_dirs:
+        table = save_result_table(chosen["run_dir"])
+        archives = sorted((chosen["session_dir"] / "artifacts").glob("*.zip")) if (chosen["session_dir"] / "artifacts").is_dir() else []
+        write_json(results_dir / "latest.json", {
+            "kernel": existing_latest.get("kernel") if isinstance(existing_latest, dict) else None,
+            "datasets": chosen["datasets"],
+            "downloaded_at": datetime.now().astimezone().isoformat(),
+            "run_dir": str(chosen["run_dir"].resolve()),
+            "archive": str(archives[0].resolve()) if archives else "",
+            "pipeline_status": table["status"],
+        })
     update_datasets_index(results_dir)
     generate_markdown_summary(results_dir)
+
+
+def _refresh_latest_pointer(results_dir: Path) -> None:
+    sync_results_state(results_dir)
 
 
 def clean_results(results_dir: Path, mode: str = "interactive", run_indices: list[int] | None = None) -> int:
@@ -417,6 +466,16 @@ def clean_results(results_dir: Path, mode: str = "interactive", run_indices: lis
             return True
         ans = input(f"{msg} (y/N): ").strip().lower()
         return ans in ("y", "yes", "1")
+
+    def _wipe_all_results() -> None:
+        for child in list(results_dir.iterdir()):
+            if child.name == ".gitkeep":
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                child.unlink(missing_ok=True)
+        _purge_summary_files(results_dir)
 
     if mode == "prune_duplicates":
         if not dup_dir.is_dir():
@@ -436,47 +495,45 @@ def clean_results(results_dir: Path, mode: str = "interactive", run_indices: lis
         if _confirm("Xác nhận xóa"):
             for r in targets:
                 shutil.rmtree(r["session_dir"], ignore_errors=True)
-            _refresh_latest_pointer(results_dir)
-            print("✔ Đã xóa và cập nhật lại index/báo cáo.")
+            sync_results_state(results_dir)
+            print("✔ Đã xóa và đồng bộ lại index/báo cáo.")
         return 0
 
     if mode == "all":
         total_b = _dir_size_bytes(results_dir)
         print(f"Sẽ xóa toàn bộ dữ liệu trong {results_dir} ({_fmt_size(total_b)}).")
         if _confirm("Xác nhận xóa toàn bộ results/"):
-            for child in results_dir.iterdir():
-                if child.name == ".gitkeep":
-                    continue
-                if child.is_dir():
-                    shutil.rmtree(child, ignore_errors=True)
-                else:
-                    child.unlink(missing_ok=True)
+            _wipe_all_results()
             print("✔ Đã dọn sạch results/.")
         return 0
 
-    # Interactive menu
+    # Interactive menu (only show legacy duplicate option when it actually exists on disk)
     while True:
+        has_dups = dup_dir.is_dir() and dup_bytes > 0
         print("\nQuản lý & Dọn dẹp Output (results/):")
-        print(f"  1. Xóa bản copy trùng cũ results/datasets/ ({_fmt_size(dup_bytes)}) — vẫn giữ nguyên bản gốc")
-        print("  2. Xóa chọn lọc từng lượt chạy theo số thứ tự (#)")
-        print("  3. Xóa toàn bộ results/")
+        if has_dups:
+            print(f"  1. Xóa chọn lọc từng lượt chạy theo số thứ tự (#)")
+            print(f"  2. Xóa toàn bộ dữ liệu kết quả (results/)")
+            print(f"  3. Xóa bản copy trùng cũ results/datasets/ ({_fmt_size(dup_bytes)})")
+        else:
+            print("  1. Xóa chọn lọc từng lượt chạy theo số thứ tự (#)")
+            print("  2. Xóa toàn bộ dữ liệu kết quả (results/)")
         print("  0. Quay lại")
         pick = input("Chọn thao tác [0]: ").strip() or "0"
         if pick == "0":
             return 0
-        if pick == "1":
-            if not dup_dir.is_dir():
-                print("Không có thư mục copy trùng results/datasets/.")
-                continue
+        if has_dups and pick == "3":
             if _confirm(f"Xóa results/datasets/ ({_fmt_size(dup_bytes)})?"):
                 shutil.rmtree(dup_dir)
                 print(f"✔ Đã giải phóng {_fmt_size(dup_bytes)}.")
                 dup_bytes = 0
-        elif pick == "2":
+        elif pick == "1":
             if not runs:
-                print("Không có lượt chạy nào.")
+                print("Không có lượt chạy nào để xóa.")
                 continue
-            raw = input("Nhập số thứ tự (#) cần xóa (cách nhau bởi dấu cách, Enter để hủy): ").strip()
+            default_raw = "1" if len(runs) == 1 else ""
+            prompt_hint = f"Nhập số thứ tự (#) cần xóa (cách nhau bởi dấu cách){' [1]' if default_raw else ''}: "
+            raw = input(prompt_hint).strip() or default_raw
             if not raw:
                 continue
             idxs = [int(x) for x in raw.split() if x.isdigit()]
@@ -489,20 +546,14 @@ def clean_results(results_dir: Path, mode: str = "interactive", run_indices: lis
             if _confirm(f"Xác nhận xóa {len(targets)} lượt ({_fmt_size(sum(r['size_bytes'] for r in targets))})?"):
                 for r in targets:
                     shutil.rmtree(r["session_dir"], ignore_errors=True)
-                _refresh_latest_pointer(results_dir)
+                sync_results_state(results_dir)
                 print("✔ Đã xóa và cập nhật lại latest.json / RESULTS_SUMMARY.md.")
                 runs = list_runs_table(results_dir)
-        elif pick == "3":
+        elif pick == "2":
             total_b = _dir_size_bytes(results_dir)
             if _confirm(f"Xóa TOÀN BỘ results/ ({_fmt_size(total_b)})?"):
-                for child in results_dir.iterdir():
-                    if child.name == ".gitkeep":
-                        continue
-                    if child.is_dir():
-                        shutil.rmtree(child, ignore_errors=True)
-                    else:
-                        child.unlink(missing_ok=True)
+                _wipe_all_results()
                 print("✔ Đã dọn sạch results/.")
                 return 0
         else:
-            print("Lựa chọn không hợp lệ (0-3).")
+            print("Lựa chọn không hợp lệ.")

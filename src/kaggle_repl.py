@@ -23,7 +23,7 @@ from src.kaggle_bridge import (
     resolve_kernel, setup_auth, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
-from src.results_manager import clean_results, discover_runs, list_runs_table, print_combined_report
+from src.results_manager import clean_results, discover_runs, list_runs_table, print_combined_report, sync_results_state
 from src.status_dashboard import render_flow_diagram, render_full_status
 
 
@@ -34,6 +34,7 @@ def _mask_token(token: str) -> str:
 
 
 def _latest_summary_line(results_dir: Path) -> str:
+    sync_results_state(results_dir)
     latest_path = results_dir / "latest.json"
     if not latest_path.is_file():
         return "Chưa có (bấm '3a' hoặc '5' để chạy trên Kaggle)"
@@ -50,7 +51,7 @@ def _latest_summary_line(results_dir: Path) -> str:
             f1 = m.get("f1")
             f1_str = f"{f1:.1%}" if f1 is not None else "N/A"
             return f"{ds}  |  Coverage {cov_str}  |  F1 {f1_str}  |  FPR {fpr_str}"
-        return f"{ds}  ({latest.get('pipeline_status', '')})"
+        return "Chưa có (bấm '3a' hoặc '5' để chạy trên Kaggle)"
     except (OSError, ValueError):
         return "Chưa đọc được"
 

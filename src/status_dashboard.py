@@ -45,7 +45,9 @@ def _remote_kernel_status(kernel: str | None) -> str:
 
 def render_full_status(results_dir: Path | None = None, check_remote: bool = False) -> int:
     """Render Active Environment, Git Commit Identity, 4-Stage Pipeline Status, Dataset Inventory, and Results."""
+    from src.results_manager import sync_results_state
     results_dir = Path(results_dir) if results_dir else (ROOT / "results")
+    sync_results_state(results_dir)
     cfg = load_config()
     kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
     user = str(kcfg.get("username", "")).strip()

@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 from src.kaggle_bridge import ROOT, load_config, save_config
 
