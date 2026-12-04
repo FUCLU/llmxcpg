@@ -81,6 +81,126 @@ def call_kaggle(command, arguments):
     return output
 
 
+def _safe_artifact_target(artifacts: Path, rel_name: str) -> Path:
+    rel_clean = rel_name.replace("\\", "/").lstrip("/")
+    rel_path = PurePosixPath(rel_clean)
+    if (
+        not rel_clean
+        or rel_path.is_absolute()
+        or not rel_path.parts
+        or ".." in rel_path.parts
+        or ":" in rel_clean
+    ):
+        raise ValueError(f"Đường dẫn artifact Kaggle không an toàn: {rel_name}")
+    target = (artifacts / rel_clean).resolve()
+    if not target.is_relative_to(artifacts.resolve()):
+        raise ValueError(f"Đường dẫn artifact vượt ra ngoài thư mục tải: {rel_name}")
+    return target
+
+
+def download_kernel_outputs(kernel: str, artifacts: Path, file_pattern: str = OUTPUT_PATTERN) -> str:
+    """Download matching Kaggle kernel outputs across all pagination pages."""
+    try:
+        env = kaggle_env()
+    except OSError:
+        kcfg = load_config().get("kaggle", {})
+        env = os.environ.copy()
+        if kcfg.get("key") and not str(kcfg["key"]).startswith("YOUR_"):
+            env["KAGGLE_API_TOKEN"] = str(kcfg["key"]).strip()
+            env["KAGGLE_KEY"] = str(kcfg["key"]).strip()
+        if kcfg.get("username") and not str(kcfg["username"]).startswith("YOUR_"):
+            env["KAGGLE_USERNAME"] = str(kcfg["username"]).strip()
+    for key in ("KAGGLE_API_TOKEN", "KAGGLE_KEY", "KAGGLE_USERNAME"):
+        if env.get(key):
+            os.environ[key] = env[key]
+
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
+    import requests
+
+    parts = kernel.split("/")
+    owner_slug, kernel_slug = parts[0], parts[1]
+    api = KaggleApi()
+    try:
+        api.authenticate()
+    except Exception as exc:
+        msg = str(exc)
+        if "missing" in msg.lower() or "unauthorized" in msg.lower() or "kaggle.json" in msg.lower() or "could not find" in msg.lower():
+            raise RuntimeError(
+                "Kaggle chưa đăng nhập trên máy này. Chạy: python cli.py auth\n"
+                "(hoặc kaggle auth login). Không cần gửi token vào chat."
+            ) from exc
+        raise
+
+    pattern = re.compile(file_pattern) if file_pattern else None
+    seen_tokens: set[str] = set()
+    page_token: str | None = None
+    page_count = 0
+    total_listed = 0
+    downloaded: list[str] = []
+    log_written = False
+
+    with api.build_kaggle_client() as client:
+        while True:
+            request = ApiListKernelSessionOutputRequest()
+            request.user_name = owner_slug
+            request.kernel_slug = kernel_slug
+            request.page_size = 100
+            if page_token:
+                request.page_token = page_token
+            try:
+                response = client.kernels.kernels_api_client.list_kernel_session_output(request)
+            except Exception as exc:
+                msg = str(exc)
+                if "404" in msg or "not found" in msg.lower():
+                    raise RuntimeError(
+                        "Kaggle chưa tìm thấy saved run để tải. Mở notebook, kiểm tra đúng owner/slug, "
+                        "rồi Save Version → Save & Run All và chạy lại pull --wait. "
+                        "Notebook private cần đăng nhập tài khoản có quyền đọc."
+                    ) from exc
+                raise RuntimeError(f"Kaggle API thất bại khi liệt kê output:\n{msg}") from exc
+
+            page_count += 1
+            if not log_written and getattr(response, "log", ""):
+                atomic_bytes(artifacts / f"{kernel_slug}.log", response.log.encode("utf-8", errors="replace"))
+                log_written = True
+
+            for item in (getattr(response, "files", None) or []):
+                total_listed += 1
+                rel_name = (item.file_name or "").replace("\\", "/").lstrip("/")
+                if not rel_name:
+                    continue
+                if pattern and not pattern.search(rel_name):
+                    continue
+                target = _safe_artifact_target(artifacts, rel_name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp_target = target.with_name(f".{target.name}.part")
+                try:
+                    with requests.get(item.url, stream=True, timeout=(30, 300)) as resp:
+                        resp.raise_for_status()
+                        with tmp_target.open("wb") as fp:
+                            for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                                if chunk:
+                                    fp.write(chunk)
+                    tmp_target.replace(target)
+                finally:
+                    if tmp_target.exists():
+                        tmp_target.unlink()
+                downloaded.append(rel_name)
+
+            next_token = getattr(response, "next_page_token", "") or ""
+            if not next_token or next_token in seen_tokens:
+                break
+            seen_tokens.add(next_token)
+            page_token = next_token
+
+    summary = [f"Đã quét {page_count} trang ({total_listed} file trên Kaggle Output), tải {len(downloaded)} file cần thiết:"]
+    summary.extend(f"  • {name}" for name in downloaded)
+    if log_written:
+        summary.append(f"  • {kernel_slug}.log")
+    return "\n".join(summary)
+
+
 def wait_for_run(command, kernel, wait=False, poll_seconds=30, timeout=43200):
     deadline = time.monotonic() + timeout
     start_time = time.monotonic()
@@ -752,11 +872,14 @@ def main(argv=None):
                     print(f"\nKÉO DỮ LIỆU KAGGLE (Pull Results)\nNguồn: {kernel}\nThư mục: {artifacts}", flush=True)
                 def _download_output():
                     try:
-                        return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
-                    except RuntimeError as error:
-                        if "--file-pattern" not in str(error):
-                            raise
-                        return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
+                        return download_kernel_outputs(kernel, artifacts, OUTPUT_PATTERN)
+                    except ImportError:
+                        try:
+                            return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts), "--file-pattern", OUTPUT_PATTERN])
+                        except RuntimeError as error:
+                            if "--file-pattern" not in str(error):
+                                raise
+                            return call_kaggle(command, ["kernels", "output", kernel, "-p", str(artifacts)])
 
                 try:
                     from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
