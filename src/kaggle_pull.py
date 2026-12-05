@@ -694,6 +694,7 @@ def main(argv=None):
     id_cmd.add_argument("--unset", action="store_true", help="Xóa khóa --local và quay về dùng git global")
 
     commands.add_parser("sync", help="Kiểm tra danh tính commit, commit thay đổi và đẩy lên GitHub")
+    commands.add_parser("remote", help="Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull")
 
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(raw_argv)
@@ -808,6 +809,11 @@ def main(argv=None):
         if args.command == "sync":
             from src.git_identity import sync_github_repo
             return 0 if sync_github_repo(repo_dir=ROOT, interactive=True) else 1
+        if args.command == "remote":
+            from src.git_identity import check_remote_updates
+            is_tty = sys.stdin.isatty()
+            check_remote_updates(repo_dir=ROOT, interactive=is_tty, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=is_tty)
+            return 0
         if args.command == "identity":
             from src.git_identity import (
                 manage_git_identity,

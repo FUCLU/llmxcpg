@@ -11,15 +11,16 @@ from src.kaggle_bridge import ROOT, load_config, save_config
 def _find_git_bin() -> str | None:
     """Return a working git executable path (handles Windows MSYS fallback)."""
     candidates = []
-    which_git = shutil.which("git")
-    if which_git:
-        candidates.append(which_git)
     for win_path in (
         r"C:\Program Files\Git\cmd\git.exe",
+        r"C:\Program Files (x86)\Git\cmd\git.exe",
         r"C:\Program Files\Git\bin\git.exe",
     ):
-        if Path(win_path).is_file() and win_path not in candidates:
+        if Path(win_path).is_file():
             candidates.append(win_path)
+    which_git = shutil.which("git")
+    if which_git and which_git not in candidates:
+        candidates.append(which_git)
     for candidate in candidates:
         try:
             probe = subprocess.run([candidate, "--version"], capture_output=True, text=True, timeout=5)
@@ -30,15 +31,29 @@ def _find_git_bin() -> str | None:
     return None
 
 
-def _run_git(git_bin: str, args: list[str], repo_dir: Path, timeout: int = 10) -> subprocess.CompletedProcess:
+def _run_git(
+    git_bin: str,
+    args: list[str],
+    repo_dir: Path,
+    timeout: int = 10,
+    non_interactive: bool = False,
+) -> subprocess.CompletedProcess:
+    import os
+    env = None
+    if non_interactive:
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GCM_INTERACTIVE"] = "never"
+    prefix = ["-c", "core.filemode=false"] if (os.name == "nt" or str(repo_dir).startswith("/mnt/")) else []
     return subprocess.run(
-        [git_bin, *args],
+        [git_bin, *prefix, *args],
         cwd=str(repo_dir),
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=env,
     )
 
 
@@ -497,3 +512,441 @@ def auto_sync_github(reason: str = "pipeline sync", repo_dir: Path = ROOT,
     except Exception as error:
         print(f"⚠ Auto-sync GitHub bỏ qua do lỗi tạm thời: {error}")
         return False
+
+
+def _refresh_ahead_behind(git_bin: str, repo_dir: Path, status: dict) -> None:
+    """Refresh ahead/behind/dirty counts and incoming commit list relative to upstream."""
+    def _out(args: list[str]) -> str:
+        try:
+            r = _run_git(git_bin, args, repo_dir, timeout=10)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    status["head_sha"] = _out(["rev-parse", "HEAD"])
+    tracking_ref = status.get("upstream") or (
+        f"{status['remote_name']}/{status['branch']}"
+        if status.get("remote_name") and status.get("branch")
+        else ""
+    )
+    status["tracking_sha"] = _out(["rev-parse", tracking_ref]) if tracking_ref else ""
+
+    porcelain = _out(["status", "--porcelain"])
+    status["dirty_count"] = len([ln for ln in porcelain.splitlines() if ln.strip()]) if porcelain else 0
+
+    ahead, behind = 0, 0
+    if tracking_ref and status["tracking_sha"]:
+        lr = _out(["rev-list", "--left-right", "--count", f"HEAD...{tracking_ref}"])
+        if lr and "\t" in lr:
+            parts = lr.split("\t", 1)
+            if parts[0].isdigit() and parts[1].isdigit():
+                ahead, behind = int(parts[0]), int(parts[1])
+    status["ahead"] = ahead
+    status["behind"] = behind
+
+    incoming: list[str] = []
+    if behind > 0 and tracking_ref:
+        log_raw = _out(["log", "--format=%h · %an (%ar) · %s", f"HEAD..{tracking_ref}", "-n", "10"])
+        if log_raw:
+            incoming = [ln.strip() for ln in log_raw.splitlines() if ln.strip()]
+    status["incoming_commits"] = incoming
+
+    remote_sha = status.get("remote_sha", "")
+    has_unfetched = bool(remote_sha and remote_sha != status["head_sha"] and remote_sha != status["tracking_sha"])
+    status["has_unfetched"] = has_unfetched
+    status["has_update"] = has_unfetched or behind > 0
+
+
+def _github_ipv4_head_sha(remote_url: str, target_branch: str, timeout: int = 6) -> str | None:
+    """Query GitHub Smart HTTP info/refs over IPv4 as a fallback when WSL2 IPv6 stalls git ls-remote."""
+    import http.client
+    import socket
+    import ssl
+
+    m = re.match(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", (remote_url or "").strip(), re.IGNORECASE)
+    if not m:
+        return None
+    repo_slug = m.group(1)
+
+    class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+        def connect(self):
+            infos = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
+            last_err = None
+            sock = None
+            for family, socktype, proto, _, sockaddr in infos:
+                try:
+                    s = socket.socket(family, socktype, proto)
+                    s.settimeout(self.timeout)
+                    s.connect(sockaddr)
+                    sock = s
+                    break
+                except OSError as exc:
+                    last_err = exc
+                    try:
+                        s.close()
+                    except OSError:
+                        pass
+            if sock is None:
+                raise last_err or OSError("IPv4 connection failed")
+            ctx = ssl.create_default_context()
+            self.sock = ctx.wrap_socket(sock, server_hostname=self.host)
+
+    conn = None
+    try:
+        conn = _IPv4HTTPSConnection("github.com", 443, timeout=timeout)
+        conn.request(
+            "GET",
+            f"/{repo_slug}.git/info/refs?service=git-upload-pack",
+            headers={"User-Agent": "git/2.40", "Accept": "*/*"},
+        )
+        resp = conn.getresponse()
+        if resp.status != 200:
+            return None
+        body = resp.read().decode("utf-8", errors="ignore")
+        match = re.search(rf"([0-9a-f]{{40}})\s+refs/heads/{re.escape(target_branch)}(?:\x00|\s|$)", body)
+        return match.group(1) if match else None
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def inspect_remote_status(repo_dir: Path = ROOT, timeout: int = 10) -> dict:
+    """Check whether the Git remote has new commits not yet fetched or merged locally."""
+    git_bin = _find_git_bin()
+    status = {
+        "is_git_repo": (repo_dir / ".git").is_dir() and bool(git_bin),
+        "git_bin": git_bin or "",
+        "branch": "",
+        "detached": False,
+        "remote_name": "",
+        "remote_url": "",
+        "upstream": "",
+        "head_sha": "",
+        "tracking_sha": "",
+        "remote_sha": "",
+        "remote_reachable": False,
+        "error": "",
+        "ahead": 0,
+        "behind": 0,
+        "has_unfetched": False,
+        "has_update": False,
+        "dirty_count": 0,
+        "incoming_commits": [],
+    }
+    if not status["is_git_repo"]:
+        return status
+
+    def _out(args: list[str]) -> str:
+        try:
+            r = _run_git(git_bin, args, repo_dir, timeout=10)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    branch = _out(["symbolic-ref", "--short", "HEAD"])
+    if not branch:
+        status["detached"] = True
+        return status
+    status["branch"] = branch
+
+    upstream = _out(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    if upstream and "/" in upstream:
+        status["upstream"] = upstream
+        status["remote_name"] = upstream.split("/", 1)[0]
+    else:
+        status["remote_name"] = "origin"
+    status["remote_url"] = _out(["remote", "get-url", status["remote_name"]])
+    if not status["remote_url"]:
+        return status
+
+    target_branch = upstream.split("/", 1)[1] if upstream and "/" in upstream else branch
+    try:
+        ls_res = _run_git(
+            git_bin,
+            ["ls-remote", "--heads", status["remote_name"], target_branch],
+            repo_dir,
+            timeout=timeout,
+            non_interactive=True,
+        )
+        if ls_res.returncode == 0:
+            status["remote_reachable"] = True
+            for line in ls_res.stdout.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2 and parts[1] == f"refs/heads/{target_branch}":
+                    status["remote_sha"] = parts[0]
+                    break
+        else:
+            status["error"] = (ls_res.stderr or ls_res.stdout or "ls-remote failed").strip().splitlines()[0]
+    except subprocess.TimeoutExpired:
+        status["error"] = f"timeout ({timeout}s)"
+    except OSError as exc:
+        status["error"] = str(exc)
+
+    if not status["remote_reachable"]:
+        ipv4_sha = _github_ipv4_head_sha(status["remote_url"], target_branch, timeout=6)
+        if ipv4_sha:
+            status["remote_reachable"] = True
+            status["remote_sha"] = ipv4_sha
+            status["error"] = ""
+
+    _refresh_ahead_behind(git_bin, repo_dir, status)
+    return status
+
+
+def _render_remote_update_panel(status: dict) -> None:
+    """Render concise summary of incoming remote commits."""
+    remote_label = status["upstream"] or f"{status['remote_name']}/{status['branch']}"
+    lines = [
+        f"Nhánh hiện tại : {status['branch']} -> {remote_label}",
+        f"Remote URL     : {status['remote_url']}",
+        f"Commit trên máy: {status['head_sha'][:7] or '-'} | Remote: {(status['remote_sha'][:7] or status['tracking_sha'][:7] or '-')}",
+    ]
+    if status["has_unfetched"]:
+        lines.append("• Remote có commit mới chưa fetch về máy.")
+    if status["behind"] > 0:
+        lines.append(f"• Nhánh hiện tại đang chậm hơn {remote_label} {status['behind']} commit.")
+    if status["ahead"] > 0:
+        lines.append(f"• Nhánh hiện tại cũng có {status['ahead']} commit chưa push (diverged).")
+    if status["dirty_count"] > 0:
+        lines.append(f"• Cảnh báo: Đang có {status['dirty_count']} file thay đổi chưa commit trên máy.")
+    if status["incoming_commits"]:
+        lines.append("\nCommit mới từ remote:")
+        for item in status["incoming_commits"][:8]:
+            lines.append(f"  + {item}")
+        if status["behind"] > len(status["incoming_commits"][:8]):
+            lines.append(f"  ... và {status['behind'] - 8} commit khác")
+
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        Console().print(Panel(
+            "\n".join(lines),
+            title="[bold yellow]Phát Hiện Code Mới Trên Remote[/]",
+            border_style="yellow",
+            box=box.ROUNDED,
+        ))
+    except ImportError:
+        print("\n=== PHÁT HIỆN CODE MỚI TRÊN REMOTE ===")
+        print("\n".join(lines))
+
+
+def _execute_remote_sync_action(git_bin: str, repo_dir: Path, status: dict, action: str) -> bool:
+    """Execute fetch, merge, pull, or pull --rebase with safe dirty-tree handling."""
+    remote_name = status["remote_name"] or "origin"
+    target_branch = (
+        status["upstream"].split("/", 1)[1]
+        if status.get("upstream") and "/" in status["upstream"]
+        else status["branch"]
+    )
+    merge_target = status["upstream"] or f"{remote_name}/{target_branch}"
+
+    try:
+        from rich.prompt import Prompt
+        has_rich = True
+    except ImportError:
+        has_rich = False
+
+    def _ask(label: str, choices: list[str], default: str) -> str:
+        if has_rich:
+            return Prompt.ask(label, choices=choices, default=default).strip()
+        raw = input(f"{label} ({'/'.join(choices)}) [{default}]: ").strip()
+        return raw if raw in choices else default
+
+    if action == "fetch":
+        print(f"Đang fetch từ {remote_name}...")
+        res = _run_git(git_bin, ["fetch", remote_name], repo_dir, timeout=60)
+        if res.returncode != 0:
+            print(f"✘ git fetch thất bại: {res.stderr.strip() or res.stdout.strip()}")
+            return False
+        _refresh_ahead_behind(git_bin, repo_dir, status)
+        print("✔ Đã fetch metadata/commit mới từ remote.")
+        if status["incoming_commits"]:
+            print("Danh sách commit mới:")
+            for item in status["incoming_commits"]:
+                print(f"  + {item}")
+            diff_stat = _run_git(git_bin, ["diff", "--stat", f"HEAD..{merge_target}"], repo_dir, timeout=15)
+            if diff_stat.returncode == 0 and diff_stat.stdout.strip():
+                print("\nThay đổi dự kiến:")
+                print(diff_stat.stdout.strip())
+        return True
+
+    # For merge / pull / rebase, check dirty working tree first.
+    _refresh_ahead_behind(git_bin, repo_dir, status)
+    stashed = False
+    if status["dirty_count"] > 0:
+        print(f"⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.")
+        print("  1: Tự động git stash -> đồng bộ -> git stash pop (khuyên dùng)")
+        print("  2: Chạy trực tiếp không stash (dừng nếu trùng file đang sửa)")
+        print("  0: Hủy thao tác đồng bộ")
+        dirty_choice = _ask("Chọn cách xử lý file đang sửa", ["0", "1", "2"], "1")
+        if dirty_choice == "0":
+            print("Đã hủy đồng bộ.")
+            return False
+        if dirty_choice == "1":
+            st_res = _run_git(
+                git_bin,
+                ["stash", "push", "-u", "-m", "auto-stash before remote sync"],
+                repo_dir,
+                timeout=30,
+            )
+            if st_res.returncode != 0:
+                print(f"✘ git stash thất bại: {st_res.stderr.strip() or st_res.stdout.strip()}")
+                return False
+            stashed = "no local changes to save" not in (st_res.stdout + st_res.stderr).lower()
+            if stashed:
+                print("✔ Đã tạm cất thay đổi cục bộ vào stash.")
+
+    old_head = status["head_sha"]
+    if action == "merge":
+        if status["has_unfetched"] or not status["tracking_sha"]:
+            f_res = _run_git(git_bin, ["fetch", remote_name], repo_dir, timeout=60)
+            if f_res.returncode != 0:
+                print(f"✘ git fetch thất bại: {f_res.stderr.strip() or f_res.stdout.strip()}")
+                if stashed:
+                    _run_git(git_bin, ["stash", "pop"], repo_dir, timeout=30)
+                return False
+        sync_res = _run_git(git_bin, ["merge", merge_target], repo_dir, timeout=60)
+    elif action == "pull":
+        sync_res = _run_git(git_bin, ["pull", "--no-rebase", remote_name, target_branch], repo_dir, timeout=60)
+    elif action == "rebase":
+        sync_res = _run_git(git_bin, ["pull", "--rebase", remote_name, target_branch], repo_dir, timeout=60)
+    else:
+        return False
+
+    if sync_res.returncode != 0:
+        err = (sync_res.stderr or sync_res.stdout).strip()
+        print(f"✘ {action} gặp lỗi/xung đột:\n{err}")
+        conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], repo_dir, timeout=10)
+        has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
+        if has_conflicts:
+            print("Các file đang conflict:")
+            for f in conf_res.stdout.splitlines():
+                print(f"  - {f}")
+            abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
+            print(f"Gợi ý: giải quyết conflict rồi commit, hoặc chạy '{abort_cmd}' để hoàn tác.")
+        git_dir = repo_dir / ".git"
+        in_progress = any((git_dir / marker).exists() for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
+        if stashed:
+            if not has_conflicts and not in_progress:
+                pop_res = _run_git(git_bin, ["stash", "pop"], repo_dir, timeout=30)
+                if pop_res.returncode == 0:
+                    print("✔ Đã tự động khôi phục các thay đổi cục bộ từ stash.")
+                else:
+                    print("Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.")
+            else:
+                print("Lưu ý: thay đổi cục bộ của bạn vẫn an toàn trong 'git stash list'.")
+        return False
+
+    if stashed:
+        pop_res = _run_git(git_bin, ["stash", "pop"], repo_dir, timeout=30)
+        if pop_res.returncode == 0:
+            print("✔ Đã khôi phục các thay đổi cục bộ từ stash.")
+        else:
+            print(
+                f"⚠ Đã đồng bộ code remote nhưng git stash pop bị xung đột:\n"
+                f"{pop_res.stderr.strip() or pop_res.stdout.strip()}\n"
+                f"Kiểm tra 'git status' để xử lý (stash vẫn được giữ lại)."
+            )
+
+    _refresh_ahead_behind(git_bin, repo_dir, status)
+    new_head = status["head_sha"]
+    if new_head and new_head != old_head:
+        last_log = _run_git(git_bin, ["log", "-1", "--format=%h · %an · %s"], repo_dir, timeout=5)
+        print(f"✔ Đồng bộ thành công! Commit hiện tại: {last_log.stdout.strip()}")
+        diff_res = _run_git(git_bin, ["diff", "--stat", f"{old_head}..{new_head}"], repo_dir, timeout=15)
+        if diff_res.returncode == 0 and diff_res.stdout.strip():
+            print(diff_res.stdout.strip())
+        py_chk = _run_git(git_bin, ["diff", "--name-only", f"{old_head}..{new_head}"], repo_dir, timeout=10)
+        if any(line.strip().endswith(".py") for line in py_chk.stdout.splitlines()):
+            print("ℹ Có file Python (.py) vừa được cập nhật — nên thoát ('exit') và mở lại CLI để chạy bản mới nhất.")
+    else:
+        print("✔ Mã nguồn đã được đồng bộ với remote.")
+    return True
+
+
+def check_remote_updates(
+    repo_dir: Path = ROOT,
+    interactive: bool = True,
+    show_uptodate: bool = True,
+    timeout: int = 10,
+    allow_manual_fetch_fallback: bool = False,
+) -> dict:
+    """Inspect remote for newer commits on startup/demand and let the user fetch, merge, or pull."""
+    try:
+        from rich.console import Console
+        with Console().status("[dim]Đang kiểm tra code mới trên remote...[/]", spinner="dots"):
+            status = inspect_remote_status(repo_dir=repo_dir, timeout=timeout)
+    except ImportError:
+        status = inspect_remote_status(repo_dir=repo_dir, timeout=timeout)
+    if not status["is_git_repo"] or status["detached"] or not status["remote_url"]:
+        return status
+
+    remote_label = status["upstream"] or f"{status['remote_name']}/{status['branch']}"
+    if not status["remote_reachable"] and not status["has_update"]:
+        if show_uptodate:
+            reason = f" ({status['error']})" if status["error"] else ""
+            print(f"⚠ Không kiểm tra được remote {remote_label}{reason} — gõ 'remote' để thử lại.")
+        if allow_manual_fetch_fallback and interactive:
+            raw_fb = input(f"Thử chạy trực tiếp 'git fetch {status['remote_name']}'? (y/N): ").strip().lower()
+            if raw_fb in ("y", "yes"):
+                _execute_remote_sync_action(status["git_bin"], repo_dir, status, "fetch")
+                if not status["has_update"]:
+                    return status
+            else:
+                return status
+        else:
+            return status
+
+    if not status["has_update"]:
+        if show_uptodate:
+            if status["ahead"] > 0:
+                print(f"ℹ Remote ({remote_label}) không có commit mới (máy đang có {status['ahead']} commit chưa push).")
+            else:
+                print(f"✔ Remote ({remote_label}) không có code mới — đang ở phiên bản mới nhất.")
+        return status
+
+    if not interactive:
+        _render_remote_update_panel(status)
+        return status
+
+    try:
+        from rich.prompt import Prompt
+        has_rich = True
+    except ImportError:
+        has_rich = False
+
+    git_bin = status["git_bin"]
+    while status["has_update"]:
+        _render_remote_update_panel(status)
+        print("Tùy chọn đồng bộ với remote:")
+        print("  1. Fetch (git fetch — tải thông tin commit mới về xem trước, chưa đổi code)")
+        print("  2. Merge (git fetch + git merge — gộp thay đổi remote vào nhánh hiện tại)")
+        print("  3. Pull  (git pull --no-rebase — tải và gộp trực tiếp về máy)")
+        print("  4. Pull --rebase (git pull --rebase — đặt commit local lên trên commit remote)")
+        print("  0. Bỏ qua (giữ nguyên code hiện tại)")
+
+        if has_rich:
+            choice = Prompt.ask("Chọn thao tác đồng bộ", choices=["0", "1", "2", "3", "4"], default="0").strip()
+        else:
+            raw = input("Chọn thao tác đồng bộ (1=fetch, 2=merge, 3=pull, 4=rebase, 0=bỏ qua) [0]: ").strip()
+            choice = raw if raw in ("0", "1", "2", "3", "4") else "0"
+
+        if choice == "0":
+            print("Đã bỏ qua cập nhật remote.")
+            break
+        if choice == "1":
+            _execute_remote_sync_action(git_bin, repo_dir, status, "fetch")
+            if not status["has_update"]:
+                print("✔ Đã fetch xong — nhánh hiện tại đã khớp với remote.")
+                break
+            continue
+        action_map = {"2": "merge", "3": "pull", "4": "rebase"}
+        if _execute_remote_sync_action(git_bin, repo_dir, status, action_map[choice]):
+            break
+    return status

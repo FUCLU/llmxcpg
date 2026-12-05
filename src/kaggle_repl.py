@@ -16,7 +16,9 @@ try:
 except ImportError:
     HAS_RICH = False
 
-from src.git_identity import auto_sync_github, get_git_identity_info, manage_git_identity, sync_github_repo
+from src.git_identity import (
+    auto_sync_github, check_remote_updates, get_git_identity_info, manage_git_identity, sync_github_repo,
+)
 from src.inspect_artifacts import diagnose_resume_state, inspect_run_samples
 from src.kaggle_bridge import (
     ROOT, VALID_DATASETS, VALID_STAGES, current_notebook_target, get_auto_sync_github, load_config,
@@ -211,7 +213,7 @@ def _render_dashboard(console, results_dir: Path) -> None:
         "  [bold yellow]10[/] hoặc [bold white]sync[/]        : Đồng bộ code/notebook lên GitHub (auto-sync chạy kèm sau build/push/pull/report)\n"
         "  [bold yellow]11[/] hoặc [bold white]clean[/]       : Xem danh sách lượt chạy (runs), dọn bản copy trùng & xóa chọn lọc\n"
         "  [bold yellow]12[/] hoặc [bold white]reset[/]       : Xóa toàn bộ thông tin cấu hình (Kaggle, Metadata, tùy chọn Git) để up GitHub\n\n"
-        "[dim]TIỆN ÍCH:[/] [cyan]runs[/] (xem các lượt)  |  [cyan]menu[/] (hiện menu)  |  [cyan]clear[/] (xóa màn hình)  |  [cyan]help[/] (hướng dẫn)  |  [cyan]0[/] / [cyan]exit[/] (thoát)"
+        "[dim]TIỆN ÍCH:[/] [cyan]runs[/] (xem các lượt)  |  [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]menu[/] (hiện menu)  |  [cyan]clear[/] (xóa màn hình)  |  [cyan]help[/] (hướng dẫn)  |  [cyan]0[/] / [cyan]exit[/] (thoát)"
     )
     console.print(Panel(
         menu_text,
@@ -272,6 +274,7 @@ def _show_help(console) -> None:
         "• 7 (inspect): Quan sát Code gốc, Query (Q), Slice (Joern) và Logits (D) của từng mẫu.",
         "• 8 (trace): Quét log lỗi (q_error, joern_error, no_paths) hoặc chạy audit SHA-256.",
         "• 9 (identity) & 10 (sync): Xem/đổi Author Git commit (--local, lịch sử, gh) và đồng bộ GitHub (auto-sync chạy kèm sau build/push/pull/report).",
+        "• remote (fetch / merge / pull): Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull về máy.",
         "• 11 (clean) / runs: Xem các lượt đã tải, dọn bản copy trùng results/datasets/ hoặc xóa lượt cũ.",
         "• 12 (reset): Xóa thông tin cấu hình Kaggle (config.json, ~/.kaggle, kernel-metadata.json, notebook) về mặc định sạch trước khi đẩy lên GitHub.",
     ]
@@ -547,6 +550,7 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
     """Run interactive REPL loop until user exits."""
     console = Console() if HAS_RICH else None
     _render_banner(console)
+    check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True)
     _render_dashboard(console, results_dir)
     while True:
         try:
@@ -618,6 +622,8 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                 manage_git_identity(repo_dir=ROOT, interactive=True)
             elif choice in ("10", "sync"):
                 sync_github_repo(repo_dir=ROOT, interactive=True)
+            elif choice in ("remote", "update", "fetch", "git-pull", "check-remote"):
+                check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
             elif choice == "runs":
                 list_runs_table(results_dir)
             elif choice in ("11", "clean"):
