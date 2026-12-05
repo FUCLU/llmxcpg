@@ -1,9 +1,18 @@
 """Git commit identity inspection, local author locking, and GitHub sync for LLMxCPG."""
+import contextlib
+from datetime import datetime
+import http.client
+import json
+import os
 from pathlib import Path
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
+import threading
+import time
 
 from src.kaggle_bridge import ROOT, load_config, save_config
 
@@ -689,16 +698,13 @@ def _refresh_ahead_behind(git_bin: str, repo_dir: Path, status: dict) -> None:
     status["has_update"] = has_unfetched or behind > 0
 
 
-def _github_ipv4_heads(remote_url: str, timeout: int = 6) -> dict[str, str] | None:
-    """Query all GitHub Smart HTTP branch heads over IPv4 as a fallback when WSL2 IPv6 stalls git ls-remote."""
-    import http.client
-    import socket
-    import ssl
-
-    m = re.match(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", (remote_url or "").strip(), re.IGNORECASE)
-    if not m:
-        return None
-    repo_slug = m.group(1)
+def _ipv4_https_get(
+    host: str,
+    path: str,
+    headers: dict[str, str] | None = None,
+    timeout: int = 6,
+) -> tuple[int, str] | None:
+    """Issue an HTTPS GET forced over IPv4 to avoid WSL2 IPv6 stall timeouts."""
 
     class _IPv4HTTPSConnection(http.client.HTTPSConnection):
         def connect(self):
@@ -725,20 +731,11 @@ def _github_ipv4_heads(remote_url: str, timeout: int = 6) -> dict[str, str] | No
 
     conn = None
     try:
-        conn = _IPv4HTTPSConnection("github.com", 443, timeout=timeout)
-        conn.request(
-            "GET",
-            f"/{repo_slug}.git/info/refs?service=git-upload-pack",
-            headers={"User-Agent": "git/2.40", "Accept": "*/*"},
-        )
+        conn = _IPv4HTTPSConnection(host, 443, timeout=timeout)
+        conn.request("GET", path, headers=headers or {"User-Agent": "git/2.40", "Accept": "*/*"})
         resp = conn.getresponse()
-        if resp.status != 200:
-            return None
         body = resp.read().decode("utf-8", errors="ignore")
-        heads = {}
-        for sha, br in re.findall(r"([0-9a-f]{40})\s+refs/heads/([^\s\x00]+)", body):
-            heads[br] = sha
-        return heads or None
+        return resp.status, body
     except Exception:
         return None
     finally:
@@ -747,6 +744,65 @@ def _github_ipv4_heads(remote_url: str, timeout: int = 6) -> dict[str, str] | No
                 conn.close()
             except Exception:
                 pass
+
+
+def _parse_github_slug(remote_url: str) -> str | None:
+    """Extract 'owner/repo' from an HTTPS or SSH GitHub remote URL."""
+    url = (remote_url or "").strip()
+    m = re.match(r"^(?:https?://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", url, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _github_ipv4_heads(remote_url: str, timeout: int = 6) -> dict[str, str] | None:
+    """Query all GitHub Smart HTTP branch heads over IPv4 as a fallback when WSL2 IPv6 stalls git ls-remote."""
+    m = re.match(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", (remote_url or "").strip(), re.IGNORECASE)
+    if not m:
+        return None
+    res = _ipv4_https_get(
+        "github.com",
+        f"/{m.group(1)}.git/info/refs?service=git-upload-pack",
+        headers={"User-Agent": "git/2.40", "Accept": "*/*"},
+        timeout=timeout,
+    )
+    if not res or res[0] != 200:
+        return None
+    heads = {}
+    for sha, br in re.findall(r"([0-9a-f]{40})\s+refs/heads/([^\s\x00]+)", res[1]):
+        heads[br] = sha
+    return heads or None
+
+
+def _github_api_commit_summary(remote_url: str, sha: str, timeout: int = 4) -> tuple[str, str]:
+    """Fetch (author, first-line commit message) from GitHub REST API for a pushed commit."""
+    slug = _parse_github_slug(remote_url)
+    if not slug or not re.fullmatch(r"[0-9a-f]{7,40}", (sha or "").lower()):
+        return "", ""
+    headers = {
+        "User-Agent": "agy-cli-git-watcher",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    res = _ipv4_https_get("api.github.com", f"/repos/{slug}/commits/{sha}", headers=headers, timeout=timeout)
+    if not res or res[0] != 200:
+        return "", ""
+    try:
+        data = json.loads(res[1])
+    except ValueError:
+        return "", ""
+    commit_info = data.get("commit") or {}
+    author_info = commit_info.get("author") or {}
+    author = (
+        author_info.get("name")
+        or (data.get("author") or {}).get("login")
+        or ""
+    ).strip()
+    msg_lines = (commit_info.get("message") or "").strip().splitlines()
+    msg = msg_lines[0].strip() if msg_lines else ""
+    if len(msg) > 80:
+        msg = msg[:77] + "..."
+    return author, msg
 
 
 def _github_ipv4_head_sha(remote_url: str, target_branch: str, timeout: int = 6) -> str | None:
@@ -1060,9 +1116,11 @@ def check_remote_updates(
             if status["new_remote_branches"]:
                 print(f"ℹ Phát hiện nhánh mới trên remote: {', '.join(status['new_remote_branches'][:8])} (gõ 'remote' hoặc 'sync' để xem).")
             if status["dirty_count"] > 0:
-                preview = ", ".join(status["dirty_files"][:4])
-                more = f" (+{status['dirty_count'] - 4} file khác)" if status["dirty_count"] > 4 else ""
-                print(f"📤 Trên máy đang có {status['dirty_count']} file thay đổi chưa push: {preview}{more} (gõ '10' / 'sync' để kiểm tra remote & đẩy lên).")
+                print(f"📤 Trên máy đang có {status['dirty_count']} file thay đổi chưa push (gõ '10' / 'sync' để kiểm tra remote & đẩy lên):")
+                for f_line in status["dirty_files"][:10]:
+                    print(f"    • {f_line}")
+                if status["dirty_count"] > 10:
+                    print(f"    ... và {status['dirty_count'] - 10} file khác")
         return status
 
     if not interactive:
@@ -1104,3 +1162,370 @@ def check_remote_updates(
         if _execute_remote_sync_action(git_bin, repo_dir, status, action_map[choice]):
             break
     return status
+
+
+def _poll_remote_snapshot(repo_dir: Path = ROOT, timeout: int = 6) -> dict:
+    """Fast background-safe poll of remote branch heads without scanning working-tree dirty files."""
+    git_bin = _find_git_bin()
+    snap = {
+        "valid": False,
+        "branch": "",
+        "remote_name": "origin",
+        "remote_url": "",
+        "remote_label": "",
+        "head_sha": "",
+        "tracking_sha": "",
+        "remote_sha": "",
+        "remote_branches": {},
+        "new_remote_branches": [],
+        "remote_reachable": False,
+        "has_unfetched": False,
+    }
+    if not git_bin or not (repo_dir / ".git").is_dir():
+        return snap
+
+    def _out(args: list[str]) -> str:
+        try:
+            r = _run_git(git_bin, args, repo_dir, timeout=5)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    branch = _out(["symbolic-ref", "--short", "HEAD"])
+    if not branch:
+        return snap
+    upstream = _out(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    remote_name = upstream.split("/", 1)[0] if upstream and "/" in upstream else "origin"
+    target_branch = upstream.split("/", 1)[1] if upstream and "/" in upstream else branch
+    remote_url = _out(["remote", "get-url", remote_name])
+    if not remote_url:
+        return snap
+
+    snap["valid"] = True
+    snap["branch"] = branch
+    snap["remote_name"] = remote_name
+    snap["remote_url"] = remote_url
+    snap["remote_label"] = upstream or f"{remote_name}/{target_branch}"
+    snap["head_sha"] = _out(["rev-parse", "HEAD"])
+    snap["tracking_sha"] = _out(["rev-parse", "@{u}"]) if upstream else _out(["rev-parse", f"refs/remotes/{remote_name}/{target_branch}"])
+
+    remote_branches: dict[str, str] = {}
+    try:
+        ls_res = _run_git(git_bin, ["ls-remote", "--heads", remote_name], repo_dir, timeout=timeout, non_interactive=True)
+        if ls_res.returncode == 0:
+            snap["remote_reachable"] = True
+            for line in ls_res.stdout.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2 and parts[1].startswith("refs/heads/"):
+                    remote_branches[parts[1][len("refs/heads/"):]] = parts[0]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    if not snap["remote_reachable"]:
+        ipv4_heads = _github_ipv4_heads(remote_url, timeout=min(timeout, 6))
+        if ipv4_heads:
+            snap["remote_reachable"] = True
+            remote_branches = ipv4_heads
+
+    if snap["remote_reachable"]:
+        snap["remote_branches"] = remote_branches
+        snap["remote_sha"] = remote_branches.get(target_branch, "")
+        local_heads = set(_out(["for-each-ref", "--format=%(refname:short)", "refs/heads"]).splitlines())
+        rem_prefix = f"{remote_name}/"
+        remote_tracked = {
+            ref[len(rem_prefix):]
+            for ref in _out(["for-each-ref", "--format=%(refname:short)", f"refs/remotes/{remote_name}"]).splitlines()
+            if ref.startswith(rem_prefix) and not ref.endswith("/HEAD")
+        }
+        known_branches = local_heads | remote_tracked
+        snap["new_remote_branches"] = sorted(b for b in remote_branches if b not in known_branches)
+        rsha = snap["remote_sha"]
+        snap["has_unfetched"] = bool(rsha and rsha != snap["head_sha"] and rsha != snap["tracking_sha"])
+    return snap
+
+
+def _render_realtime_remote_notice(event: dict) -> None:
+    """Render a compact notification box when a new remote push is detected."""
+    title_text = f"🔔 Remote Có Cập Nhật Mới ({event['time']})"
+    lines = [
+        f"Nhánh       : {event['branch']} -> {event['remote_label']}",
+    ]
+    if event.get("has_unfetched") and event.get("remote_sha"):
+        sha_line = f"{event.get('head_sha', '')[:7] or '-'} -> {event['remote_sha'][:7]}"
+        if event.get("author") or event.get("message"):
+            meta_parts = [p for p in (event.get("author", ""), event.get("message", "")) if p]
+            sha_line += f" ({' · '.join(meta_parts)})"
+        lines.append(f"Commit mới  : {sha_line}")
+    if event.get("new_branches"):
+        lines.append(f"Nhánh mới   : {', '.join(event['new_branches'][:6])}")
+    lines.append("Gõ 'remote' để xem chi tiết & Fetch / Merge / Pull.")
+
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        Console().print(Panel(
+            "\n".join(lines),
+            title=f"[bold yellow]{title_text}[/]",
+            border_style="bright_yellow",
+            box=box.ROUNDED,
+        ))
+    except ImportError:
+        print(f"\n=== {title_text} ===")
+        for ln in lines:
+            print(f"  {ln}")
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
+class RemoteUpdateWatcher:
+    """Background daemon watcher for remote Git pushes with idle/busy state-aware CLI notices."""
+
+    def __init__(
+        self,
+        repo_dir: Path = ROOT,
+        interval: float = 20.0,
+        initial_status: dict | None = None,
+    ) -> None:
+        self.repo_dir = Path(repo_dir)
+        self.interval = max(5.0, float(interval))
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._idle = False
+        self._live_print_ready = False
+        self._paused = False
+        self._last_sig: tuple | None = None
+        self._pending_events: list[dict] = []
+        if initial_status:
+            self.set_baseline(initial_status)
+
+    @staticmethod
+    def _sig_from_status(status: dict) -> tuple:
+        return (
+            status.get("branch", ""),
+            status.get("remote_sha", ""),
+            tuple(sorted(status.get("new_remote_branches") or [])),
+        )
+
+    def set_baseline(self, status: dict) -> None:
+        """Record current remote state as seen and drop obsolete queued notices."""
+        if not status:
+            return
+        with self._lock:
+            self._last_sig = self._sig_from_status(status)
+            rsha = status.get("remote_sha", "")
+            head = status.get("head_sha", "")
+            tracking = status.get("tracking_sha", "")
+            if not status.get("has_unfetched") and not status.get("new_remote_branches"):
+                self._pending_events.clear()
+            elif rsha and (rsha == head or rsha == tracking):
+                self._pending_events = [e for e in self._pending_events if e.get("new_branches")]
+
+    def refresh_baseline(self) -> None:
+        """Re-snapshot local/remote baseline immediately (call after manual remote/sync commands)."""
+        snap = _poll_remote_snapshot(self.repo_dir, timeout=6)
+        if snap.get("valid"):
+            self.set_baseline(snap)
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive() and not self._paused
+
+    def set_paused(self, paused: bool) -> None:
+        with self._lock:
+            self._paused = paused
+        self._wake_event.set()
+
+    def set_interval(self, seconds: float) -> None:
+        self.interval = max(5.0, float(seconds))
+        self._wake_event.set()
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._wake_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, name="remote-git-watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        self._wake_event.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=1.5)
+
+    def check_now(self) -> dict | None:
+        """Poll immediately and queue/return event if remote changed."""
+        return self._poll_once()
+
+    def flush_pending(self) -> int:
+        """Print any notifications collected while CLI was busy or fallback-blocking."""
+        with self._lock:
+            if not self._pending_events:
+                return 0
+            events = [self._pending_events[-1]]
+            self._pending_events.clear()
+        for ev in events:
+            _render_realtime_remote_notice(ev)
+        return len(events)
+
+    @contextlib.contextmanager
+    def idle_prompt(self, live_print_ready: bool = False):
+        """Mark CLI as idle waiting for user command; enable immediate notices only under patch_stdout."""
+        with self._lock:
+            self._idle = True
+            self._live_print_ready = live_print_ready
+            flushed_now = [self._pending_events[-1]] if self._pending_events else []
+            self._pending_events.clear()
+        for ev in flushed_now:
+            _render_realtime_remote_notice(ev)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._idle = False
+                self._live_print_ready = False
+
+    def _poll_once(self) -> dict | None:
+        snap = _poll_remote_snapshot(self.repo_dir, timeout=6)
+        if not snap.get("valid") or not snap.get("remote_reachable"):
+            return None
+
+        sig = self._sig_from_status(snap)
+        with self._lock:
+            prev_sig = self._last_sig
+            if sig == prev_sig:
+                return None
+            # Only update _last_sig now; notify only if there is actually something new to pull/inspect.
+            self._last_sig = sig
+            prev_branches = set(prev_sig[2]) if prev_sig and len(prev_sig) >= 3 else set()
+
+        new_branches = [b for b in snap["new_remote_branches"] if b not in prev_branches]
+        has_unfetched = bool(snap["has_unfetched"])
+        if not has_unfetched and not new_branches:
+            return None
+
+        author, message = ("", "")
+        if has_unfetched and snap["remote_sha"]:
+            author, message = _github_api_commit_summary(snap["remote_url"], snap["remote_sha"], timeout=4)
+
+        event = {
+            "time": datetime.now().strftime("%H:%M:%S"),
+            "branch": snap["branch"],
+            "remote_label": snap["remote_label"],
+            "head_sha": snap["head_sha"],
+            "remote_sha": snap["remote_sha"],
+            "has_unfetched": has_unfetched,
+            "new_branches": new_branches,
+            "author": author,
+            "message": message,
+        }
+        with self._lock:
+            can_live_print = self._idle and self._live_print_ready
+            if not can_live_print:
+                self._pending_events.append(event)
+        if can_live_print:
+            _render_realtime_remote_notice(event)
+        return event
+
+    def _run_loop(self) -> None:
+        while not self._stop_event.is_set():
+            self._wake_event.wait(timeout=self.interval)
+            self._wake_event.clear()
+            if self._stop_event.is_set():
+                break
+            with self._lock:
+                paused = self._paused
+            if paused:
+                continue
+            try:
+                self._poll_once()
+            except Exception:
+                pass
+
+
+def create_prompt_session():
+    """Return a prompt_toolkit PromptSession when running in an interactive TTY, else None."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
+    try:
+        from prompt_toolkit import PromptSession
+        return PromptSession()
+    except ImportError:
+        return None
+
+
+def prompt_with_remote_watcher(
+    watcher: RemoteUpdateWatcher | None,
+    session,
+    pt_html_prompt: str,
+    rich_prompt: str,
+    plain_prompt: str,
+    has_rich: bool = True,
+) -> str:
+    """Read a REPL command while delivering realtime watcher notices cleanly in idle/busy modes."""
+    if watcher is not None:
+        watcher.flush_pending()
+
+    if session is not None:
+        try:
+            from prompt_toolkit.formatted_text import HTML
+            from prompt_toolkit.patch_stdout import patch_stdout
+
+            print()
+            with patch_stdout(raw=True):
+                ctx = watcher.idle_prompt(live_print_ready=True) if watcher is not None else contextlib.nullcontext()
+                with ctx:
+                    return session.prompt(HTML(pt_html_prompt)).strip()
+        except ImportError:
+            pass
+
+    ctx = watcher.idle_prompt(live_print_ready=False) if watcher is not None else contextlib.nullcontext()
+    with ctx:
+        if has_rich:
+            from rich.prompt import Prompt
+            val = Prompt.ask(rich_prompt).strip()
+        else:
+            val = input(f"{plain_prompt} ").strip()
+    if watcher is not None:
+        watcher.flush_pending()
+    return val
+
+
+def handle_watch_command(watcher: RemoteUpdateWatcher | None, arg: str, has_prompt_toolkit: bool) -> None:
+    """Handle 'watch [on|off|now|<seconds>]' interactive command cleanly."""
+    if watcher is None:
+        print("Remote watcher chưa được khởi tạo.")
+        return
+    sub = (arg or "").strip().lower()
+    if not sub or sub == "status":
+        mode = "tức thì (prompt_toolkit)" if has_prompt_toolkit else "khi nhấn Enter / xong lệnh (chưa cài prompt_toolkit)"
+        state = "ĐANG BẬT" if watcher.is_running else "TẠM DỪNG"
+        print(f"🔔 Remote Watcher: {state} | Chu kỳ: {int(watcher.interval)}s | Hiển thị: {mode}")
+        print("   Lệnh nhanh: 'watch now' (kiểm tra ngay), 'watch on/off', 'watch <giây>' (vd: watch 15)")
+        return
+    if sub in ("off", "pause", "stop"):
+        watcher.set_paused(True)
+        print("⏸ Đã tạm dừng kiểm tra remote ngầm (gõ 'watch on' để bật lại).")
+    elif sub in ("on", "resume", "start"):
+        watcher.set_paused(False)
+        print(f"▶ Đã bật lại kiểm tra remote ngầm (mỗi {int(watcher.interval)}s).")
+    elif sub in ("now", "check", "refresh"):
+        print("Đang kiểm tra remote ngay...")
+        ev = watcher.check_now()
+        if ev:
+            watcher.flush_pending()
+        else:
+            print("✔ Chưa phát hiện commit mới nào trên remote.")
+    elif sub.isdigit():
+        secs = max(5, int(sub))
+        watcher.set_interval(secs)
+        watcher.set_paused(False)
+        print(f"✔ Đã đặt chu kỳ kiểm tra remote ngầm: mỗi {secs} giây.")
+    else:
+        print("Cú pháp: watch [status | now | on | off | <giây>]")

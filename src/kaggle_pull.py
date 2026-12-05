@@ -695,6 +695,7 @@ def main(argv=None):
 
     commands.add_parser("sync", help="Kiểm tra danh tính commit, commit thay đổi và đẩy lên GitHub")
     commands.add_parser("remote", help="Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull")
+    commands.add_parser("deps", aliases=["install-deps"], help="Kiểm tra thư viện Python / Git còn thiếu và tự động cài qua pip")
 
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(raw_argv)
@@ -813,6 +814,10 @@ def main(argv=None):
             from src.git_identity import check_remote_updates
             is_tty = sys.stdin.isatty()
             check_remote_updates(repo_dir=ROOT, interactive=is_tty, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=is_tty)
+            return 0
+        if args.command in ("deps", "install-deps"):
+            from src.env_deps import check_and_offer_dependencies
+            check_and_offer_dependencies(startup=False, interactive=sys.stdin.isatty(), always_show=True)
             return 0
         if args.command == "identity":
             from src.git_identity import (

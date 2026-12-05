@@ -16,8 +16,10 @@ try:
 except ImportError:
     HAS_RICH = False
 
+from src.env_deps import check_and_offer_dependencies
 from src.git_identity import (
-    auto_sync_github, check_remote_updates, get_git_identity_info, manage_git_identity, sync_github_repo,
+    RemoteUpdateWatcher, auto_sync_github, check_remote_updates, create_prompt_session,
+    get_git_identity_info, handle_watch_command, manage_git_identity, prompt_with_remote_watcher, sync_github_repo,
 )
 from src.inspect_artifacts import diagnose_resume_state, inspect_run_samples
 from src.kaggle_bridge import (
@@ -194,27 +196,30 @@ def _render_dashboard(console, results_dir: Path) -> None:
     console.print(Panel(hint_body, title=f"[bold yellow]{hint_title}[/]", border_style="yellow", box=box.ROUNDED))
 
     menu_text = (
-        "[bold cyan]BƯỚC 1: THIẾT LẬP MÔI TRƯỜNG & KIỂM TRA[/]\n"
-        "  [bold yellow]1[/]  hoặc [bold white]config[/]      : Đăng nhập Kaggle, đổi Kernel/Dataset, đóng gói Bundle ZIP & Reset\n"
-        "  [bold yellow]2[/]  hoặc [bold white]status[/]      : Xem Dashboard trạng thái tổng quan (Môi trường, Commit, 4 Stage, Kết quả)\n"
-        "  [bold yellow]f[/]  hoặc [bold white]flow[/]        : Vẽ sơ đồ luồng dữ liệu LLMxCPG (đầu vào/ra từng Stage)\n\n"
-        "[bold cyan]BƯỚC 2: CHẠY TỪNG STAGE TRÊN KAGGLE (MỖI STAGE NHẬN INPUT RIÊNG)[/]\n"
-        "  [bold yellow]3a[/] hoặc [bold white]stage-q[/]     : [Stage 1] Đầu vào: văn bản file nguồn (.c/.cpp) ➔ LLMxCPG-Q sinh/sửa CPGQL\n"
-        "  [bold yellow]3b[/] hoặc [bold white]stage-joern[/] : [Stage 2] Đầu vào: file nguồn + CPGQL ➔ Joern dựng CPG & cắt Slice\n"
-        "  [bold yellow]3c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Đầu vào: từng Slice ➔ LLMxCPG-D chấm logits No/Yes theo γ\n"
-        "  [bold yellow]4[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả / Export từ Kaggle về máy (gộp max P theo file)\n\n"
-        "[bold cyan]HOẶC CHẠY LIỀN MẠCH / TIẾP TỤC LUỒNG (RUN-ALL & RESUME)[/]\n"
-        "  [bold yellow]5[/]  hoặc [bold white]run-all[/]     : Đẩy chạy liền mạch Q ➔ Joern ➔ D ➔ Export trên Kaggle (tùy chọn Limit)\n"
-        "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Kiểm tra pipeline đang dừng ở stage/mẫu nào & đẩy chạy tiếp (AUTO_RESUME)\n\n"
-        "[bold cyan]QUAN SÁT OUTPUT, CHẨN ĐOÁN LỖI & ĐỒNG BỘ GIT[/]\n"
-        "  [bold yellow]6[/]  hoặc [bold white]report[/]      : Hiện bảng Precision / Recall / F1 / FPR / Coverage & xuất RESULTS_SUMMARY.md\n"
-        "  [bold yellow]7[/]  hoặc [bold white]inspect[/]     : Quan sát chi tiết Code gốc, Query (Q), Slice (Joern), Logits (D) từng mẫu\n"
-        "  [bold yellow]8[/]  hoặc [bold white]trace[/]       : Trace log tiến độ, nguyên nhân lỗi (q_error/no_paths) & audit SHA-256\n"
-        "  [bold yellow]9[/]  hoặc [bold white]identity[/]    : Xem / đổi danh tính Git Commit (--local, chọn từ lịch sử, switch gh)\n"
-        "  [bold yellow]10[/] hoặc [bold white]sync[/]        : Đồng bộ code/notebook lên GitHub (auto-sync chạy kèm sau build/push/pull/report)\n"
-        "  [bold yellow]11[/] hoặc [bold white]clean[/]       : Xem danh sách lượt chạy (runs), dọn bản copy trùng & xóa chọn lọc\n"
-        "  [bold yellow]12[/] hoặc [bold white]reset[/]       : Xóa toàn bộ thông tin cấu hình (Kaggle, Metadata, tùy chọn Git) để up GitHub\n\n"
-        "[dim]TIỆN ÍCH:[/] [cyan]runs[/] (xem các lượt)  |  [cyan]remote[/] (kiểm tra/pull Git)  |  [cyan]menu[/] (hiện menu)  |  [cyan]clear[/] (xóa màn hình)  |  [cyan]help[/] (hướng dẫn)  |  [cyan]0[/] / [cyan]exit[/] (thoát)"
+        "[bold cyan]1. THIẾT LẬP & TRẠNG THÁI[/]\n"
+        "  [bold yellow]1[/]  hoặc [bold white]config[/]      : Đăng nhập Kaggle, đổi Kernel/Dataset, build ZIP & Reset\n"
+        "  [bold yellow]2[/]  hoặc [bold white]status[/]      : Dashboard tổng quan (Môi trường, Git, 4 Stage, Kết quả)\n"
+        "  [bold yellow]f[/]  hoặc [bold white]flow[/]        : Sơ đồ luồng dữ liệu LLMxCPG (đầu vào/ra từng Stage)\n\n"
+        "[bold cyan]2. CHẠY PIPELINE TRÊN KAGGLE[/]\n"
+        "  [bold yellow]3a[/] hoặc [bold white]stage-q[/]     : [Stage 1] Văn bản nguồn (.c/.cpp) ➔ LLMxCPG-Q sinh CPGQL\n"
+        "  [bold yellow]3b[/] hoặc [bold white]stage-joern[/] : [Stage 2] Nguồn + CPGQL ➔ Joern dựng CPG & cắt Slice\n"
+        "  [bold yellow]3c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Từng Slice ➔ LLMxCPG-D chấm logits No/Yes\n"
+        "  [bold yellow]4[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả Kaggle về máy (gộp max P theo file)\n"
+        "  [bold yellow]5[/]  hoặc [bold white]run-all[/]     : Chạy liền mạch Q ➔ Joern ➔ D ➔ Export trên Kaggle\n"
+        "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Chẩn đoán stage còn dở & đẩy chạy tiếp (AUTO_RESUME)\n\n"
+        "[bold cyan]3. BÁO CÁO, SOI MẪU & DỌN DẸP[/]\n"
+        "  [bold yellow]6[/]  hoặc [bold white]report[/]      : Bảng Precision / Recall / F1 / FPR / Coverage & xuất MD\n"
+        "  [bold yellow]7[/]  hoặc [bold white]inspect[/]     : Soi chi tiết Code gốc, Query (Q), Slice (Joern), Logits (D)\n"
+        "  [bold yellow]8[/]  hoặc [bold white]trace[/]       : Trace log lỗi (q_error/no_paths) & audit SHA-256\n"
+        "  [bold yellow]11[/] hoặc [bold white]clean[/]       : Xem danh sách lượt chạy (runs), dọn trùng & xóa chọn lọc\n\n"
+        "[bold cyan]4. GIT & ĐỒNG BỘ GITHUB[/]\n"
+        "  [bold yellow]9[/]  hoặc [bold white]identity[/]    : Xem / đổi danh tính Git Commit (--local, lịch sử, gh)\n"
+        "  [bold yellow]10[/] hoặc [bold white]sync[/]        : Xem file chưa push, kiểm tra remote & đẩy lên GitHub\n"
+        "  [bold yellow]remote[/]              : Kiểm tra commit/nhánh mới trên remote & Fetch / Merge / Pull\n"
+        "  [bold yellow]watch[/]               : Theo dõi remote ngầm 20s/lần (gõ 'watch now/on/off')\n"
+        "  [bold yellow]deps[/]                : Kiểm tra gói thư viện còn thiếu & tự động cài qua pip\n"
+        "  [bold yellow]12[/] hoặc [bold white]reset[/]       : Xóa cấu hình Kaggle & metadata sạch trước khi đẩy GitHub\n\n"
+        "[dim]TIỆN ÍCH:[/] [cyan]build[/] (đóng gói ZIP) | [cyan]runs[/] (xem lượt) | [cyan]menu[/] | [cyan]clear[/] | [cyan]help[/] | [cyan]0[/] / [cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
@@ -263,27 +268,90 @@ def _ask_yes_no(prompt_text: str, default: bool = False) -> bool:
 
 
 def _show_help(console) -> None:
-    lines = [
-        "• 1 (config): Đăng nhập Kaggle, đổi Kernel/Dataset, build lại Bundle ZIP khi sửa code, hoặc Reset.",
-        "• 2 (status): Hiện tổng quan môi trường, danh tính commit, tiến độ 4 Stage và bảng kết quả.",
-        "• f (flow): Vẽ sơ đồ luồng dữ liệu LLMxCPG (hiển thị rõ từng stage nhận đầu vào nào).",
-        "• 3a / 3b / 3c (stage-q / stage-joern / stage-d): Chạy riêng từng Stage trên Kaggle để kiểm tra từng bước.",
-        "• 4 (pull): Theo dõi lượt chạy trên Kaggle hoặc nhập _export.zip tải tay về results/.",
-        "• 5 (run-all): Chạy liền Q -> Joern -> D -> Export trên Kaggle (có thể chọn --limit).",
-        "• r (resume): Soi lượt chạy gần nhất, xác định stage còn dở, bật AUTO_RESUME và đẩy tiếp.",
-        "• 6 (report): Hiện bảng mới nhất + bảng ghép đa dataset và xuất results/RESULTS_SUMMARY.md.",
-        "• 7 (inspect): Quan sát Code gốc, Query (Q), Slice (Joern) và Logits (D) của từng mẫu.",
-        "• 8 (trace): Quét log lỗi (q_error, joern_error, no_paths) hoặc chạy audit SHA-256.",
-        "• 9 (identity) & 10 (sync): Xem/đổi Author Git commit (--local, lịch sử, gh) và đồng bộ GitHub (auto-sync chạy kèm sau build/push/pull/report).",
-        "• remote (fetch / merge / pull): Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull về máy.",
-        "• 11 (clean) / runs: Xem các lượt đã tải, dọn bản copy trùng results/datasets/ hoặc xóa lượt cũ.",
-        "• 12 (reset): Xóa thông tin cấu hình Kaggle (config.json, ~/.kaggle, kernel-metadata.json, notebook) về mặc định sạch trước khi đẩy lên GitHub.",
+    sections = [
+        (
+            "1. Thiết lập & Trạng thái",
+            [
+                ("1", "config", "Đăng nhập Kaggle, đổi Kernel/Dataset, build ZIP & Reset"),
+                ("2", "status", "Xem tổng quan môi trường, Git commit, 4 Stage và kết quả"),
+                ("-", "deps", "Kiểm tra thư viện Python / Git còn thiếu & tự động cài"),
+                ("f", "flow", "Vẽ sơ đồ luồng dữ liệu đầu vào / đầu ra từng Stage"),
+                ("-", "build", "Đóng gói lại data/llmxcpg_full_pipeline_bundle.zip"),
+            ],
+        ),
+        (
+            "2. Chạy Pipeline trên Kaggle",
+            [
+                ("3a", "stage-q", "Stage 1: LLMxCPG-Q sinh / sửa truy vấn CPGQL"),
+                ("3b", "stage-joern", "Stage 2: Joern dựng CPG và cắt Backward Slice"),
+                ("3c", "stage-d", "Stage 3: LLMxCPG-D chấm xác suất & nhãn theo γ"),
+                ("4", "pull", "Stage 4: Theo dõi Kaggle hoặc nhập _export.zip về máy"),
+                ("5", "run-all", "Chạy liền mạch Q ➔ Joern ➔ D ➔ Export (hỗ trợ Limit)"),
+                ("r", "resume", "Chẩn đoán stage còn dở, bật AUTO_RESUME và chạy tiếp"),
+            ],
+        ),
+        (
+            "3. Báo cáo, Soi mẫu & Dọn dẹp",
+            [
+                ("6", "report", "Hiện bảng kết quả & xuất results/RESULTS_SUMMARY.md"),
+                ("7", "inspect", "Soi Code gốc, Query (Q), Slice (Joern), Logits (D) từng mẫu"),
+                ("8", "trace / audit", "Quét log lỗi (q_error, no_paths) & kiểm tra SHA-256"),
+                ("11", "clean / runs", "Xem các lượt đã tải, dọn bản trùng hoặc xóa chọn lọc"),
+                ("12", "reset", "Xóa cấu hình Kaggle & metadata sạch trước khi đẩy GitHub"),
+            ],
+        ),
+        (
+            "4. Git & Đồng bộ GitHub",
+            [
+                ("9", "identity", "Xem / đổi Author Git commit (--local, lịch sử, switch gh)"),
+                ("10", "sync", "Xem file chưa push, kiểm tra remote & commit/push lên GitHub"),
+                ("-", "remote / fetch", "Kiểm tra commit/nhánh mới trên remote & Fetch / Merge / Pull"),
+                ("-", "watch [on|off|now]", "Theo dõi remote ngầm (20s/lần) & báo realtime khi có push mới"),
+            ],
+        ),
+        (
+            "5. Điều hướng Terminal",
+            [
+                ("m", "menu", "Hiện lại bảng điều khiển & menu chính"),
+                ("c", "clear", "Xóa màn hình terminal & vẽ lại banner"),
+                ("h", "help / ?", "Hiển thị bảng hướng dẫn lệnh này"),
+                ("0", "exit / q", "Thoát khỏi giao diện LLMxCPG"),
+            ],
+        ),
     ]
-    if HAS_RICH and console is not None:
-        console.print(Panel("\n".join(lines), title="[bold cyan]HƯỚNG DẪN NHANH[/]", border_style="cyan", box=box.ROUNDED))
-    else:
-        for item in lines:
-            print(item)
+
+    if not HAS_RICH or console is None:
+        print("\n=== HƯỚNG DẪN LỆNH LLMxCPG ===")
+        for title, items in sections:
+            print(f"\n[{title}]")
+            for key, cmd, desc in items:
+                key_lbl = f"{key:<3}" if key != "-" else "   "
+                print(f"  {key_lbl} {cmd:<15} : {desc}")
+        return
+
+    tbl = Table(
+        title="[bold cyan]HƯỚNG DẪN LỆNH LLMxCPG[/]",
+        box=box.ROUNDED,
+        header_style="bold cyan",
+        border_style="cyan",
+        expand=False,
+    )
+    tbl.add_column("Nhóm", style="bold cyan", width=18)
+    tbl.add_column("Phím", style="bold yellow", width=6, justify="center")
+    tbl.add_column("Lệnh", style="bold white", width=15)
+    tbl.add_column("Mô tả chức năng", style="white")
+    for idx, (title, items) in enumerate(sections):
+        if idx > 0:
+            tbl.add_section()
+        short_title = title.split(". ", 1)[1] if ". " in title else title
+        for row_i, (key, cmd, desc) in enumerate(items):
+            tbl.add_row(
+                short_title if row_i == 0 else "",
+                key if key != "-" else "",
+                cmd,
+                desc,
+            )
+    console.print(tbl)
 
 
 def _show_latest_results(results_dir: Path) -> None:
@@ -551,89 +619,122 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
     """Run interactive REPL loop until user exits."""
     console = Console() if HAS_RICH else None
     _render_banner(console)
-    check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True)
+    check_and_offer_dependencies(startup=True, interactive=True, always_show=False)
+    startup_status = check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True)
     _render_dashboard(console, results_dir)
-    while True:
-        try:
-            prompt_label = "\n[bold cyan]llmxcpg[/] [bold bright_white]❯[/]" if HAS_RICH else "\nllmxcpg >"
-            if HAS_RICH:
-                choice = Prompt.ask(prompt_label).strip().lower()
-            else:
-                choice = input(f"{prompt_label} ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            print("\nTạm biệt!")
-            return 0
-        if not choice:
-            continue
-        if choice in ("0", "q", "exit", "quit"):
-            print("Tạm biệt!")
-            return 0
-        if choice in ("clear", "cls", "c"):
-            _clear_terminal(console, results_dir)
-            continue
-        if choice in ("menu", "m"):
-            _render_dashboard(console, results_dir)
-            continue
-        if choice in ("back", "b"):
-            if HAS_RICH and console is not None:
-                console.print("[dim]Đang ở menu chính. Gõ [cyan]menu[/] để xem danh sách lệnh hoặc [cyan]0[/]/[cyan]exit[/] để thoát.[/]")
-            else:
-                print("Đang ở menu chính. Gõ 'menu' để xem danh sách lệnh hoặc '0'/'exit' để thoát.")
-            continue
-        if choice in ("help", "h", "?"):
-            _show_help(console)
-            continue
-        try:
-            if choice in ("1", "config", "auth", "setup"):
-                _do_kaggle_config_submenu(console, handlers)
-            elif choice == "build":
-                from build_bundle import rebuild_bundle
-                info = rebuild_bundle()
-                print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
-                auto_sync_github("rebuild bundle ZIP")
-            elif choice in ("2", "status"):
-                render_full_status(results_dir, check_remote=False)
-            elif choice in ("f", "flow"):
-                render_flow_diagram()
-            elif choice in ("3a", "stage-q", "q-stage"):
-                _push_stages_flow(console, handlers, ["q"], default_resume=False, results_dir=results_dir)
-            elif choice in ("3b", "stage-joern", "joern-stage"):
-                _push_stages_flow(console, handlers, ["joern"], default_resume=True, results_dir=results_dir)
-            elif choice in ("3c", "stage-d", "d-stage"):
-                _push_stages_flow(console, handlers, ["d"], default_resume=True, results_dir=results_dir)
-            elif choice in ("4", "pull"):
-                handlers["pull"](wait=True)
-            elif choice in ("5", "run-all", "run_all", "push"):
-                _push_stages_flow(console, handlers, list(VALID_STAGES), default_resume=False, results_dir=results_dir)
-            elif choice in ("r", "resume"):
-                _do_resume_wizard(handlers, results_dir)
-            elif choice in ("6", "report"):
-                _show_latest_results(results_dir)
-            elif choice in ("7", "inspect"):
-                inspect_run_samples(results_dir, interactive=True)
-            elif choice == "8":
-                _do_trace_audit_submenu()
-            elif choice == "trace":
-                from run_pipeline import cmd_trace
-                cmd_trace()
-            elif choice == "audit":
-                from run_pipeline import cmd_audit
-                cmd_audit()
-            elif choice in ("9", "identity"):
-                manage_git_identity(repo_dir=ROOT, interactive=True)
-            elif choice in ("10", "sync"):
-                sync_github_repo(repo_dir=ROOT, interactive=True)
-            elif choice in ("remote", "update", "fetch", "git-pull", "check-remote"):
-                check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
-            elif choice == "runs":
-                list_runs_table(results_dir)
-            elif choice in ("11", "clean"):
-                clean_results(results_dir, mode="interactive")
-            elif choice in ("12", "reset"):
-                _do_reset_flow(handlers)
-            else:
-                print("Lựa chọn không hợp lệ. Nhập 1, 2, f, 3a-3c, 4, 5, r, 6-11, menu, clear, help hoặc 0 để thoát.")
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
-            print(f"Lỗi: {error}", file=sys.stderr)
-        except KeyboardInterrupt:
-            print("\nĐã hủy thao tác hiện tại.")
+
+    watcher = RemoteUpdateWatcher(repo_dir=ROOT, interval=20.0, initial_status=startup_status)
+    pt_session = create_prompt_session()
+    if startup_status.get("is_git_repo") and startup_status.get("remote_url"):
+        watcher.start()
+        mode_note = (
+            "tức thì khi chờ lệnh (prompt_toolkit)"
+            if pt_session is not None
+            else "hàng đợi khi Enter / xong lệnh (cài 'prompt_toolkit' để hiện tức thì)"
+        )
+        if HAS_RICH and console is not None:
+            console.print(f"[dim]🔔 Realtime Remote Watcher: ON (20s/lần, chế độ: {mode_note}; gõ 'watch' để chỉnh).[/]")
+        else:
+            print(f"🔔 Realtime Remote Watcher: ON (20s/lần, chế độ: {mode_note}; gõ 'watch' để chỉnh).")
+
+    try:
+        while True:
+            try:
+                raw_choice = prompt_with_remote_watcher(
+                    watcher=watcher if watcher.is_running or pt_session is not None else watcher,
+                    session=pt_session,
+                    pt_html_prompt="<ansibrightcyan><b>llmxcpg</b></ansibrightcyan> <ansiwhite><b>❯</b></ansiwhite> ",
+                    rich_prompt="\n[bold cyan]llmxcpg[/] [bold bright_white]❯[/]",
+                    plain_prompt="\nllmxcpg >",
+                    has_rich=HAS_RICH,
+                )
+                choice = raw_choice.strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print("\nTạm biệt!")
+                return 0
+            if not choice:
+                continue
+            if choice in ("0", "q", "exit", "quit"):
+                print("Tạm biệt!")
+                return 0
+            if choice in ("clear", "cls", "c"):
+                _clear_terminal(console, results_dir)
+                continue
+            if choice in ("menu", "m"):
+                _render_dashboard(console, results_dir)
+                continue
+            if choice in ("back", "b"):
+                if HAS_RICH and console is not None:
+                    console.print("[dim]Đang ở menu chính. Gõ [cyan]menu[/] để xem danh sách lệnh hoặc [cyan]0[/]/[cyan]exit[/] để thoát.[/]")
+                else:
+                    print("Đang ở menu chính. Gõ 'menu' để xem danh sách lệnh hoặc '0'/'exit' để thoát.")
+                continue
+            if choice in ("help", "h", "?"):
+                _show_help(console)
+                continue
+            try:
+                if choice in ("1", "config", "auth", "setup"):
+                    _do_kaggle_config_submenu(console, handlers)
+                elif choice == "build":
+                    from build_bundle import rebuild_bundle
+                    info = rebuild_bundle()
+                    print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
+                    auto_sync_github("rebuild bundle ZIP")
+                    watcher.refresh_baseline()
+                elif choice in ("2", "status"):
+                    render_full_status(results_dir, check_remote=False)
+                elif choice in ("f", "flow"):
+                    render_flow_diagram()
+                elif choice in ("3a", "stage-q", "q-stage"):
+                    _push_stages_flow(console, handlers, ["q"], default_resume=False, results_dir=results_dir)
+                elif choice in ("3b", "stage-joern", "joern-stage"):
+                    _push_stages_flow(console, handlers, ["joern"], default_resume=True, results_dir=results_dir)
+                elif choice in ("3c", "stage-d", "d-stage"):
+                    _push_stages_flow(console, handlers, ["d"], default_resume=True, results_dir=results_dir)
+                elif choice in ("4", "pull"):
+                    handlers["pull"](wait=True)
+                elif choice in ("5", "run-all", "run_all", "push"):
+                    _push_stages_flow(console, handlers, list(VALID_STAGES), default_resume=False, results_dir=results_dir)
+                elif choice in ("r", "resume"):
+                    _do_resume_wizard(handlers, results_dir)
+                elif choice in ("6", "report"):
+                    _show_latest_results(results_dir)
+                elif choice in ("7", "inspect"):
+                    inspect_run_samples(results_dir, interactive=True)
+                elif choice == "8":
+                    _do_trace_audit_submenu()
+                elif choice == "trace":
+                    from run_pipeline import cmd_trace
+                    cmd_trace()
+                elif choice == "audit":
+                    from run_pipeline import cmd_audit
+                    cmd_audit()
+                elif choice in ("9", "identity"):
+                    manage_git_identity(repo_dir=ROOT, interactive=True)
+                elif choice in ("10", "sync"):
+                    sync_github_repo(repo_dir=ROOT, interactive=True)
+                    watcher.refresh_baseline()
+                elif choice in ("remote", "update", "fetch", "git-pull", "check-remote"):
+                    st = check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
+                    watcher.set_baseline(st)
+                elif choice == "watch" or choice.startswith("watch "):
+                    w_arg = choice.split(None, 1)[1] if " " in choice else ""
+                    handle_watch_command(watcher, w_arg, has_prompt_toolkit=(pt_session is not None))
+                elif choice in ("deps", "install-deps", "env"):
+                    check_and_offer_dependencies(startup=False, interactive=True, always_show=True)
+                    if pt_session is None:
+                        pt_session = create_prompt_session()
+                elif choice == "runs":
+                    list_runs_table(results_dir)
+                elif choice in ("11", "clean"):
+                    clean_results(results_dir, mode="interactive")
+                elif choice in ("12", "reset"):
+                    _do_reset_flow(handlers)
+                else:
+                    print("Lựa chọn không hợp lệ. Nhập 1-12, f, 3a-3c, r, remote, watch, build, runs, menu, clear, help hoặc 0 để thoát.")
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+                print(f"Lỗi: {error}", file=sys.stderr)
+            except KeyboardInterrupt:
+                print("\nĐã hủy thao tác hiện tại.")
+    finally:
+        watcher.stop()

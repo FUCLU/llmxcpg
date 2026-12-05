@@ -4,3 +4,4 @@ kaggle>=2.2.5,<3
 six>=1.17,<2
 # Giao diện REPL đẹp trong terminal (tùy chọn, có fallback nếu thiếu).
 rich>=13
+prompt_toolkit>=3.0.0
