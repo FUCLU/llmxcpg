@@ -182,7 +182,8 @@ def _render_dashboard(console, results_dir: Path) -> None:
             status_table.add_row("Danh tính Commit:", f"[bold green]✔ {id_plain}[/]{gh_tag}")
         if git_id["last_hash"]:
             dirty_tag = f" [yellow]({git_id['dirty_count']} dirty)[/]" if git_id["dirty_count"] else " [green](sạch)[/]"
-            status_table.add_row("Commit gần nhất:", f"[cyan]{git_id['last_hash']}[/] · {git_id['last_author_name']} [dim]<{git_id['last_author_email']}>[/]{dirty_tag}")
+            unpushed_tag = f" [magenta]({git_id['unpushed_count']} chưa push)[/]" if git_id.get("unpushed_count") else ""
+            status_table.add_row("Commit gần nhất:", f"[cyan]{git_id['last_hash']}[/] · {git_id['last_author_name']} [dim]<{git_id['last_author_email']}>[/]{dirty_tag}{unpushed_tag}")
     sync_tag = "[green]ON[/] [dim](sau build/push/pull/report)[/]" if info["auto_sync"] else "[yellow]OFF[/]"
     status_table.add_row("Auto-Sync GitHub:", sync_tag)
     status_table.add_row("Kết quả gần nhất:", info["latest_summary"])
