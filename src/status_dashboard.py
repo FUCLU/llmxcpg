@@ -307,7 +307,8 @@ def render_flow_diagram() -> int:
                 ("Stage 1 — LLMxCPG-Q tự sinh source & sink", "Khác với tool SAST cũ dùng danh sách hàm nhạy cảm cứng (dễ hụt nếu dev bọc hàm wrapper riêng), mô hình LLMxCPG-Q tự đọc code gốc, xác định biến nguồn (source) & điểm nguy hiểm (sink) rồi sinh câu lệnh CPGQL (Scala). Vd (Listing 1 paper): val source = cpg.identifier.name(\"len\"); val sink = cpg.call.name(\"skb_put\")...; sink.reachableByFlows(source)."),
                 ("Stage 2a — Tìm các đường khả thi (execution_paths)", "Joern dựng đồ thị CPG (AST+CFG+PDG) + chạy ossdataflow, rồi thực thi sink.reachableByFlows(source) để tìm tất cả các luồng thực thi khả thi mà dữ liệu/điều khiển có thể chảy từ source ➔ sink. Vì 1 file có thể rẽ nhiều nhánh (if/loop/hàm) hoặc khớp nhiều cặp source ➔ sink nên sẽ ra 0, 1 hoặc nhiều execution_paths."),
                 ("Stage 2b — Cắt 1 slice cho mỗi execution_path", "Mỗi đường đi tìm được đều chạy tiếp 3 bước: lấy interacters (biến tương tác cùng dòng) ➔ backward slicing (reachableByFlows(cpg.all) kéo các lệnh ảnh hưởng ngược dòng) ➔ mở rộng viền khối cú pháp (enhancer.py) để tạo thành 1 slice riêng (slice-0.c, slice-1.c, ...) mang cùng file_name gốc; nếu 0 path ➔ no_paths."),
-                ("Vì sao 1 file nguồn ít hơn tổng slice", "Vì quan hệ 1 file nguồn ➔ 0..N slice theo số path khả thi nên trong data/ có 173 file nguồn (PrimeVul 12, SVEN 41, ReposVul 120) nhưng tới 454 slice (80 + 254 + 120); riêng ReposVul ở data_slice giữ 1 slice/file (120/120)."),
+                ("Vì sao 1 file nguồn ít hơn tổng slice (Sample vs File)", "Trong data_original có 173 file nguồn (PrimeVul 12, SVEN 41, ReposVul 120). Còn trong data_slice, mỗi dòng JSON là 1 sample = 1 lát cắt (slice) được trích từ các file nguồn đó ➔ tổng 454 sample/slice (80 + 254 + 120; riêng ReposVul giữ 1 slice/file)."),
+                ("Vì sao nhiều sample (slice) bị trùng text", "Khi nhiều execution_paths khác nhau đi qua cùng một khối lệnh (if/for/hàm), bước mở rộng viền khối cú pháp (enhancer) cho ra đoạn slice giống y hệt nhau. Do bộ dữ liệu gốc của paper giữ nguyên mọi dòng cắt được nên trong data_slice có 47/80 mẫu PrimeVul, 180/254 mẫu SVEN và 4/120 mẫu ReposVul trùng nội dung text (và trong data_original ReposVul có 3/120 mẫu trùng code gốc)."),
             ],
             "bold bright_green",
         ),
@@ -326,7 +327,7 @@ def render_flow_diagram() -> int:
             "3. Tại Stage 4 (Export & Report): Chấm điểm song song 2 cấp",
             [
                 ("Mức Slice (Paper Tables 3, 5, 7)", "Chấm trực tiếp từng slice trong slice_predictions.json để đối chiếu với paper. Lưu ý: ở Luồng 1 (data_original), các slice cùng file tạm kế thừa true_label chung của file gốc; nếu 1 file lỗi cắt ra nhiều slice phụ vô hại, Recall mức slice có thể bị kéo xuống."),
-                ("Mức File nguồn (Gộp max P(Yes))", "Gom tất cả slice có cùng file_name bằng P_file(Yes) = max P(Yes); chỉ cần ít nhất 1 slice có P(Yes) >= γ là cả file được kết luận Yes (1 phiếu duy nhất vào bảng chính cho mỗi file nguồn)."),
+                ("Mức File nguồn (Gộp max P(Yes))", "Gom tất cả slice có cùng file_name bằng P_file(Yes) = max P(Yes); chỉ cần ít nhất 1 slice có P(Yes) >= γ là cả file được kết luận Yes. Nhờ gộp về mức file, mỗi file nguồn chỉ có 1 phiếu duy nhất — tránh bị méo điểm nếu 1 file có nhiều slice trùng text."),
             ],
             "bold bright_cyan",
         ),
