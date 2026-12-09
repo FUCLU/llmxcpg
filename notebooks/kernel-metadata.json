@@ -1,5 +1,5 @@
 {
-  "id": "luhngfuc/llmxcpg-detector",
+  "id": "T_Kayyy/llmxcpg-detector",
   "title": "llmxcpg-detector",
   "code_file": "llmxcpg_full_pipeline.ipynb",
   "language": "python",
@@ -11,7 +11,8 @@
   "dataset_sources": [
     "T_Kayyy/llmxcpg-dataset",
     "luhngfuc/llmxcpg-dataset",
-    "luhngfuc/llmxcpg-checkpoints"
+    "luhngfuc/llmxcpg-checkpoints",
+    "T_Kayyy/llmxcpg-checkpoints"
   ],
   "competition_sources": [],
   "kernel_sources": [],
