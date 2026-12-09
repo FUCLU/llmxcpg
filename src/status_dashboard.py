@@ -45,6 +45,60 @@ def _remote_kernel_status(kernel: str | None) -> str:
         return f"Không kiểm tra được ({str(error).splitlines()[0][:80]})"
 
 
+def _format_stage_badges(suite_m: dict | None, dt_name: str, empty_label: str = "[dim]NOT RUN[/]") -> tuple[str, str, str, str]:
+    """Format (q_badge, j_badge, d_badge, exp_badge) from a suite_metrics dict."""
+    if not suite_m:
+        if dt_name == "slice":
+            return "[dim]N/A (data_slice)[/]", "[dim]N/A (data_slice)[/]", empty_label, empty_label
+        return empty_label, empty_label, empty_label, empty_label
+
+    run_dt = suite_m.get("data_type", "original")
+    ds_dict = suite_m.get("datasets", {})
+
+    def _stage_sum(key: str):
+        comp = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("completed_sources", 0)) for v in ds_dict.values())
+        err = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("error_sources", 0)) for v in ds_dict.values())
+        tot = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("total_sources", 0)) for v in ds_dict.values())
+        return comp, err, tot
+
+    qc, qe, qt = _stage_sum("q")
+    jc, je, jt = _stage_sum("joern")
+    dc, de, dt = _stage_sum("d")
+    np_cnt = sum(int(v.get("status_counts", {}).get("no_paths", 0)) for v in ds_dict.values())
+    gen_s = int(suite_m.get("generated_slices", 0))
+    cls_s = int(suite_m.get("classified_slices", 0))
+
+    if run_dt == "slice":
+        q_badge = "[dim]SKIPPED (data_slice)[/]"
+        j_badge = f"[dim]PRE-SLICED ({gen_s} sl)[/]"
+    else:
+        q_badge = f"[bold green]DONE ({qc}/{qt})[/]" if qc == qt else f"[yellow]PARTIAL ({qc}/{qt}, err {qe})[/]"
+        j_badge = f"[bold green]DONE ({jc}/{jt}, {gen_s} sl)[/]" if (jc == jt and np_cnt == 0 and je == 0) else f"[yellow]{jc}/{jt} (0p {np_cnt}, err {je})[/]"
+    d_badge = f"[bold green]DONE ({dc}/{dt}, {cls_s} sl)[/]" if dc == dt else f"[yellow]PARTIAL ({dc}/{dt}, err {de})[/]"
+    exp_badge = "[bold green]FINISHED[/]" if suite_m.get("full_pipeline_completed") else (
+        "[yellow]WITH GAPS[/]" if suite_m.get("processing_completed") else "[red]INCOMPLETE[/]"
+    )
+    return q_badge, j_badge, d_badge, exp_badge
+
+
+def _find_matching_target_metrics(results_dir: Path, nb_target: dict) -> tuple[dict | None, str]:
+    """Find downloaded run metrics matching active (data_type, datasets) target."""
+    from src.results_manager import discover_runs
+
+    runs = discover_runs(results_dir)
+    if not runs:
+        return None, ""
+    tgt_dt = nb_target.get("data_type", "original")
+    tgt_ds = set(nb_target.get("datasets") or [])
+    for run in runs:
+        if run.get("data_type", "original") != tgt_dt:
+            continue
+        run_ds = set(run.get("datasets") or [])
+        if not tgt_ds or tgt_ds.issubset(run_ds):
+            return run["metrics"], str(run.get("stamp") or "")
+    return None, ""
+
+
 def render_full_status(results_dir: Path | None = None, check_remote: bool = False) -> int:
     """Render Active Environment, Git Commit Identity, 4-Stage Pipeline Status, Dataset Inventory, and Results."""
     from src.results_manager import sync_results_state
@@ -155,60 +209,42 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
     console.print()
     console.print(Panel(env_tbl, title="[bold cyan]LLMxCPG — Active Environment & Commit Identity[/]", box=box.ROUNDED, border_style="blue"))
 
-    # 2. 4-Stage Pipeline Progress Table
+    # 2. 4-Stage Pipeline Progress Table (Active Target vs Latest Run on Disk)
+    active_m, active_stamp = _find_matching_target_metrics(results_dir, nb_target)
+    target_short = f"{dt_name}: {','.join(nb_target['datasets']) or '?'}"
+    if len(target_short) > 22:
+        target_short = target_short[:19] + "..."
+
     pipe_tbl = Table(box=box.ROUNDED, header_style="bold cyan", border_style="dim", expand=True)
-    pipe_tbl.add_column("Pipeline Stage", style="bold white", width=22)
-    pipe_tbl.add_column("Đầu vào & Công cụ", style="cyan", width=36)
-    pipe_tbl.add_column("Key Artifacts", style="dim", width=26)
-    pipe_tbl.add_column("Current Status", justify="center", width=26)
+    pipe_tbl.add_column("Pipeline Stage", style="bold white", width=21)
+    pipe_tbl.add_column("Đầu vào & Công cụ", style="cyan", width=31)
+    pipe_tbl.add_column(f"Active ({target_short})", justify="center", width=25)
+    pipe_tbl.add_column("Latest on Disk", justify="center", width=25)
 
     active_cat = catalog.get(dt_name) or catalog["original"]
+    latest_dt = (suite_m or {}).get("data_type", "-")
+    latest_ds_txt = ",".join((suite_m or {}).get("selected_datasets") or (suite_m or {}).get("datasets", {}).keys() or [])
+    latest_ready = f"[bold green]{latest_dt}: {latest_ds_txt}[/]" if suite_m else "[dim]NONE[/]"
     pipe_tbl.add_row(
         f"0 · Prepare ({dt_name})",
         "Mã C/C++ gốc" if dt_name == "original" else "Slice cắt sẵn (data_slice)",
-        "raw_test.json + manifest",
         f"[bold green]READY ({active_cat['total_unique_sources']} src / {active_cat['total_records']} rec)[/]",
+        latest_ready,
     )
 
-    if suite_m:
-        run_dt = suite_m.get("data_type", "original")
-        ds_dict = suite_m.get("datasets", {})
-        def _stage_sum(key: str):
-            comp = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("completed_sources", 0)) for v in ds_dict.values())
-            err = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("error_sources", 0)) for v in ds_dict.values())
-            tot = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("total_sources", 0)) for v in ds_dict.values())
-            return comp, err, tot
+    q_act, j_act, d_act, e_act = _format_stage_badges(active_m, dt_name)
+    q_lat, j_lat, d_lat, e_lat = _format_stage_badges(suite_m, (suite_m or {}).get("data_type", dt_name))
 
-        qc, qe, qt = _stage_sum("q")
-        jc, je, jt = _stage_sum("joern")
-        dc, de, dt = _stage_sum("d")
-        np_cnt = sum(int(v.get("status_counts", {}).get("no_paths", 0)) for v in ds_dict.values())
-        gen_s = int(suite_m.get("generated_slices", 0))
-        cls_s = int(suite_m.get("classified_slices", 0))
-
-        if run_dt == "slice":
-            q_badge = "[dim]SKIPPED (data_slice)[/]"
-            j_badge = f"[dim]PRE-SLICED ({gen_s} slices)[/]"
-        else:
-            q_badge = f"[bold green]DONE ({qc}/{qt})[/]" if qc == qt else f"[yellow]PARTIAL ({qc}/{qt}, err {qe})[/]"
-            j_badge = f"[bold green]DONE ({jc}/{jt}, {gen_s} slices)[/]" if (jc == jt and np_cnt == 0 and je == 0) else f"[yellow]{jc}/{jt} (0-path {np_cnt}, err {je}, {gen_s} sl)[/]"
-        d_badge = f"[bold green]DONE ({dc}/{dt}, {cls_s} slices)[/]" if dc == dt else f"[yellow]PARTIAL ({dc}/{dt}, err {de}, {cls_s} sl)[/]"
-        exp_badge = "[bold green]FINISHED[/]" if suite_m.get("full_pipeline_completed") else (
-            "[yellow]WITH GAPS[/]" if suite_m.get("processing_completed") else "[red]INCOMPLETE[/]"
-        )
-    else:
-        if dt_name == "slice":
-            q_badge = "[dim]N/A (data_slice)[/]"
-            j_badge = "[dim]N/A (data_slice)[/]"
-        else:
-            q_badge = j_badge = "[dim]NOT RUN[/]"
-        d_badge = exp_badge = "[dim]NOT RUN[/]"
-
-    pipe_tbl.add_row("1 · Stage 1 (Q)", "Text code gốc -> Q (NF4) + thử Joern", "queries.json / q_error.json", q_badge)
-    pipe_tbl.add_row("2 · Stage 2 (Joern)", "Code gốc + CPGQL -> CPG & Slice", "slice-<i>.c / slices.json", j_badge)
-    pipe_tbl.add_row("3 · Stage 3 (D)", "Từng Slice -> D (No/Yes logits) + γ", "prediction-<i>.json / class.json", d_badge)
-    pipe_tbl.add_row("4 · Stage 4 (Export)", "Gộp max(P) theo file -> Metrics", "suite_metrics + table_results", exp_badge)
+    pipe_tbl.add_row("1 · Stage 1 (Q)", "Text code gốc -> Q (NF4)", q_act, q_lat)
+    pipe_tbl.add_row("2 · Stage 2 (Joern)", "CPGQL -> CPG & Slice", j_act, j_lat)
+    pipe_tbl.add_row("3 · Stage 3 (D)", "Slice -> D (No/Yes) + γ", d_act, d_lat)
+    pipe_tbl.add_row("4 · Stage 4 (Export)", "Gộp max(P) -> Metrics", e_act, e_lat)
     console.print(pipe_tbl)
+    if suite_m and active_m is None:
+        console.print(
+            f"[bold yellow]ℹ Cấu hình đang chọn ([cyan]{dt_name} · {ds_list}[/]) chưa có kết quả tải về[/] "
+            f"[dim](Latest on Disk đang là {latest_dt} · {latest_ds_txt}). Gõ '4a'/'4c'/'6' để chạy cấu hình mới.[/]"
+        )
 
     # 3. Dataset Inventory (scanned from data/data_original and data/data_slice)
     ds_tbl = Table(title="Tập Dữ Liệu Hiện Có Trong data/", box=box.ROUNDED, header_style="bold cyan", padding=(0, 1))

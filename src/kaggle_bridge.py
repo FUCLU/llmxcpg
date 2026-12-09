@@ -14,6 +14,7 @@ from src.artifact_io import atomic_bytes, write_json
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 NOTEBOOKS_DIR = ROOT / "notebooks"
+STAGING_DIR = NOTEBOOKS_DIR / ".kaggle_build"
 NOTEBOOK_PATH = NOTEBOOKS_DIR / "llmxcpg_full_pipeline.ipynb"
 METADATA_PATH = NOTEBOOKS_DIR / "kernel-metadata.json"
 VALID_DATASETS = tuple(available_datasets()) or ("primevul", "sven", "reposvul")
@@ -130,13 +131,21 @@ def setup_auth(username: str, key: str) -> dict:
 
 
 def reset_auth(clear_git_local: bool = False) -> dict:
-    """Clear local credentials/config and reset tracked notebook/metadata to clean GitHub defaults."""
+    """Clear local credentials/config and staged Kaggle runtime artifacts without dirtying GitHub files."""
+    import shutil
+
     removed = []
-    for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json"):
+    for path in (CONFIG_PATH, ROOT / "results/kaggle/connection.json", METADATA_PATH):
         try:
             if path.is_file():
                 path.unlink()
                 removed.append(str(path))
+        except OSError:
+            pass
+    if STAGING_DIR.is_dir():
+        try:
+            shutil.rmtree(STAGING_DIR)
+            removed.append(str(STAGING_DIR))
         except OSError:
             pass
     conn_dir = ROOT / "results/kaggle"
@@ -153,22 +162,6 @@ def reset_auth(clear_git_local: bool = False) -> dict:
                 removed.append(str(target))
         except OSError:
             pass
-    set_notebook_token(None)
-    avail_dt = available_data_types(ROOT / "data")
-    dt = "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
-    avail_ds = available_datasets(dt, ROOT / "data") if avail_dt else ["primevul"]
-    default_ds = ["primevul"] if "primevul" in avail_ds else [avail_ds[0]]
-    configure_notebook(
-        data_type=dt,
-        datasets=default_ds,
-        stages=list(DEFAULT_STAGES_BY_DATA_TYPE[dt]),
-        run_label=f"{dt}_{'_'.join(default_ds)}",
-        checkpoint_dataset="",
-        auto_resume=False,
-        retry_q_errors=False,
-        clear_limit=True,
-    )
-    sync_kernel_metadata({}, reset_sources=True)
     if clear_git_local:
         from src.git_identity import unset_repo_git_identity
         unset_repo_git_identity(repo_dir=ROOT, clear_cfg=True)
@@ -256,8 +249,8 @@ def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = 
     return meta
 
 
-def current_notebook_target() -> dict:
-    """Read DATA_TYPE, DATASETS, STAGES, RUN_LABEL, LIMIT, AUTO_RESUME, and RETRY_FAILED_QUERIES from notebook."""
+def _read_notebook_cell_target() -> dict:
+    """Fallback reader: extract default target variables from cell full-01 of the template notebook."""
     avail_dt = available_data_types(ROOT / "data")
     fallback_dt = "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
     default = {
@@ -265,6 +258,7 @@ def current_notebook_target() -> dict:
         "datasets": [],
         "stages": list(DEFAULT_STAGES_BY_DATA_TYPE[fallback_dt]),
         "run_label": "",
+        "checkpoint_dataset": "",
         "limit": None,
         "auto_resume": False,
         "retry_q_errors": False,
@@ -281,21 +275,51 @@ def current_notebook_target() -> dict:
         ds_match = re.search(r'^DATASETS\s*=\s*(\[[^\]]*\])', src, re.M)
         st_match = re.search(r'^STAGES\s*=\s*(\[[^\]]*\])', src, re.M)
         lbl_match = re.search(r'^RUN_LABEL\s*=\s*["\']([^"\']+)["\']', src, re.M)
+        ckpt_match = re.search(r'^CHECKPOINT_DATASET\s*=\s*(None|["\'][^"\']*["\'])', src, re.M)
         lim_match = re.search(r'^LIMIT\s*=\s*(None|\d+)', src, re.M)
         res_match = re.search(r'^AUTO_RESUME\s*=\s*(True|False)', src, re.M)
         ret_match = re.search(r'^RETRY_FAILED_QUERIES\s*=\s*(True|False)', src, re.M)
         dt_val = dt_match.group(1) if dt_match and dt_match.group(1) in DATA_TYPES else fallback_dt
+        ckpt_raw = ckpt_match.group(1) if ckpt_match else "None"
+        ckpt_val = "" if ckpt_raw == "None" else json.loads(ckpt_raw)
         return {
             "data_type": dt_val,
             "datasets": json.loads(ds_match.group(1)) if ds_match else [],
             "stages": json.loads(st_match.group(1)) if st_match else list(DEFAULT_STAGES_BY_DATA_TYPE[dt_val]),
             "run_label": lbl_match.group(1) if lbl_match else "",
+            "checkpoint_dataset": ckpt_val,
             "limit": None if (not lim_match or lim_match.group(1) == "None") else int(lim_match.group(1)),
             "auto_resume": bool(res_match and res_match.group(1) == "True"),
             "retry_q_errors": bool(ret_match and ret_match.group(1) == "True"),
         }
     except (OSError, ValueError):
         return default
+
+
+def current_notebook_target() -> dict:
+    """Return active DATA_TYPE, DATASETS, STAGES, RUN_LABEL, LIMIT, AUTO_RESUME, and RETRY_FAILED_QUERIES from local config.json (fallback: template notebook)."""
+    base = _read_notebook_cell_target()
+    cfg = load_config()
+    saved = cfg.get("notebook_target")
+    if isinstance(saved, dict):
+        dt = saved.get("data_type")
+        if dt in DATA_TYPES:
+            base["data_type"] = dt
+        if isinstance(saved.get("datasets"), list):
+            base["datasets"] = list(saved["datasets"])
+        if isinstance(saved.get("stages"), list):
+            base["stages"] = list(saved["stages"])
+        if isinstance(saved.get("run_label"), str):
+            base["run_label"] = saved["run_label"]
+        if saved.get("checkpoint_dataset") is not None:
+            base["checkpoint_dataset"] = str(saved.get("checkpoint_dataset") or "")
+        if "limit" in saved:
+            base["limit"] = saved["limit"]
+        if "auto_resume" in saved:
+            base["auto_resume"] = bool(saved["auto_resume"])
+        if "retry_q_errors" in saved:
+            base["retry_q_errors"] = bool(saved["retry_q_errors"])
+    return base
 
 
 def _replace_nb_assign(lines: list[str], var_name: str, py_value_repr: str) -> list[str]:
@@ -320,7 +344,7 @@ def configure_notebook(data_type: str | None = None, datasets: list[str] | None 
                        checkpoint_dataset: str | None = None, auto_resume: bool | None = None,
                        retry_q_errors: bool | None = None, limit: int | None = None,
                        clear_limit: bool = False) -> dict:
-    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for data_type, dataset, stage, or resume runs."""
+    """Save active notebook target configuration into local config.json without mutating tracked notebook files."""
     cur_target = current_notebook_target()
     eff_data_type = data_type or cur_target.get("data_type") or "original"
     eff_datasets = datasets
@@ -345,17 +369,8 @@ def configure_notebook(data_type: str | None = None, datasets: list[str] | None 
 
     validated = validate_data_selection(eff_data_type, eff_datasets, eff_stages, ROOT / "data")
     eff_datasets = validated["datasets"]
-    nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
-    cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
-    if cell is None:
-        raise ValueError("Không tìm thấy cell cấu hình 'full-01' trong notebook.")
-    lines = list(cell["source"])
-    lines = _replace_nb_assign(lines, "DATA_TYPE", json.dumps(eff_data_type))
 
     should_update_datasets = datasets is not None or eff_datasets != cur_target.get("datasets")
-    if should_update_datasets:
-        lines = _replace_nb_assign(lines, "DATASETS", json.dumps(eff_datasets))
-
     dt_changed = data_type is not None and eff_data_type != cur_target.get("data_type")
     if run_label is None and (should_update_datasets or dt_changed or not cur_target.get("run_label")):
         total_avail = len(validated["catalog_entry"]["dataset_order"])
@@ -363,34 +378,35 @@ def configure_notebook(data_type: str | None = None, datasets: list[str] | None 
             run_label = f"{eff_data_type}_all_{len(eff_datasets)}"
         else:
             run_label = f"{eff_data_type}_{'_'.join(eff_datasets)}"
+    eff_run_label = run_label if run_label is not None else cur_target.get("run_label", "")
+    if eff_run_label and not re.fullmatch(r"[A-Za-z0-9_-]+", eff_run_label):
+        raise ValueError("run-label chỉ dùng chữ, số, dấu gạch dưới hoặc gạch ngang.")
 
-    if eff_stages is not None:
-        lines = _replace_nb_assign(lines, "STAGES", json.dumps(eff_stages))
-    if run_label is not None:
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", run_label):
-            raise ValueError("run-label chỉ dùng chữ, số, dấu gạch dưới hoặc gạch ngang.")
-        lines = _replace_nb_assign(lines, "RUN_LABEL", json.dumps(run_label))
-    if checkpoint_dataset is not None:
-        val = "None" if checkpoint_dataset == "" else json.dumps(checkpoint_dataset)
-        lines = _replace_nb_assign(lines, "CHECKPOINT_DATASET", val)
-    if auto_resume is not None:
-        lines = _replace_nb_assign(lines, "AUTO_RESUME", "True" if auto_resume else "False")
-    if retry_q_errors is not None:
-        lines = _replace_nb_assign(lines, "RETRY_FAILED_QUERIES", "True" if retry_q_errors else "False")
-    if clear_limit:
-        lines = _replace_nb_assign(lines, "LIMIT", "None")
-    elif limit is not None:
-        if limit <= 0:
-            raise ValueError("limit phải lớn hơn 0.")
-        lines = _replace_nb_assign(lines, "LIMIT", str(limit))
+    if limit is not None and not clear_limit and limit <= 0:
+        raise ValueError("limit phải lớn hơn 0.")
 
-    cell["source"] = lines
-    atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    eff_ckpt = checkpoint_dataset if checkpoint_dataset is not None else str(cur_target.get("checkpoint_dataset") or "")
+    eff_auto_res = bool(auto_resume) if auto_resume is not None else bool(cur_target.get("auto_resume", False))
+    eff_retry_q = bool(retry_q_errors) if retry_q_errors is not None else bool(cur_target.get("retry_q_errors", False))
+    eff_limit = None if clear_limit else (limit if limit is not None else cur_target.get("limit"))
+
+    cfg = load_config()
+    cfg["notebook_target"] = {
+        "data_type": eff_data_type,
+        "datasets": eff_datasets,
+        "stages": eff_stages,
+        "run_label": eff_run_label,
+        "checkpoint_dataset": eff_ckpt,
+        "auto_resume": eff_auto_res,
+        "retry_q_errors": eff_retry_q,
+        "limit": eff_limit,
+    }
+    save_config(cfg)
     return {
         "data_type": eff_data_type,
         "datasets": eff_datasets,
         "stages": eff_stages,
-        "run_label": run_label if run_label is not None else cur_target.get("run_label", ""),
+        "run_label": eff_run_label,
         "checkpoint_dataset": checkpoint_dataset,
         "auto_resume": auto_resume,
         "retry_q_errors": retry_q_errors,
@@ -398,19 +414,50 @@ def configure_notebook(data_type: str | None = None, datasets: list[str] | None 
     }
 
 
-def set_notebook_token(token: str | None) -> None:
-    """Temporarily inject or strip KAGGLE_API_TOKEN in cell full-01 for private Kaggle push."""
+def _render_staged_notebook(target: dict, token: str | None = None) -> bytes:
+    """Render patched notebook bytes from template NOTEBOOK_PATH with active target & optional token."""
     nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
     cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
     if cell is None:
-        return
-    lines = [line for line in cell.get("source", []) if "__AUTO_TOKEN__" not in line]
+        raise ValueError("Không tìm thấy cell cấu hình 'full-01' trong notebook.")
+    lines = list(cell["source"])
+    lines = _replace_nb_assign(lines, "DATA_TYPE", json.dumps(target["data_type"]))
+    lines = _replace_nb_assign(lines, "DATASETS", json.dumps(target["datasets"]))
+    lines = _replace_nb_assign(lines, "STAGES", json.dumps(target["stages"]))
+    lines = _replace_nb_assign(lines, "RUN_LABEL", json.dumps(target.get("run_label") or ""))
+    ckpt = str(target.get("checkpoint_dataset") or "")
+    lines = _replace_nb_assign(lines, "CHECKPOINT_DATASET", "None" if not ckpt else json.dumps(ckpt))
+    lines = _replace_nb_assign(lines, "AUTO_RESUME", "True" if target.get("auto_resume") else "False")
+    lines = _replace_nb_assign(lines, "RETRY_FAILED_QUERIES", "True" if target.get("retry_q_errors") else "False")
+    lim = target.get("limit")
+    lines = _replace_nb_assign(lines, "LIMIT", "None" if lim is None else str(int(lim)))
+
+    lines = [line for line in lines if "__AUTO_TOKEN__" not in line]
     if token:
         if lines and not lines[-1].endswith("\n"):
             lines[-1] = lines[-1] + "\n"
         lines.append(f'os.environ["KAGGLE_API_TOKEN"] = {json.dumps(token)}  # __AUTO_TOKEN__\n')
     cell["source"] = lines
-    atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def stage_kaggle_push_bundle(cfg: dict | None = None, token: str | None = None) -> Path:
+    """Stage kernel-metadata.json + rendered notebook into gitignored notebooks/.kaggle_build/."""
+    import shutil
+
+    cfg = load_config() if cfg is None else cfg
+    if not METADATA_PATH.is_file():
+        sync_kernel_metadata(cfg)
+    target = current_notebook_target()
+    STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(METADATA_PATH, STAGING_DIR / "kernel-metadata.json")
+    atomic_bytes(STAGING_DIR / NOTEBOOK_PATH.name, _render_staged_notebook(target, token=token))
+    return STAGING_DIR
+
+
+def set_notebook_token(token: str | None) -> None:
+    """Compatibility helper: update token only inside staged notebook copy."""
+    stage_kaggle_push_bundle(token=token)
 
 
 def _run_with_spinner(description: str, cmd: list[str], env: dict) -> subprocess.CompletedProcess:
@@ -430,22 +477,21 @@ def _run_with_spinner(description: str, cmd: list[str], env: dict) -> subprocess
 
 
 def push_notebook(command: list[str], cfg: dict | None = None, inject_token: bool = True) -> str:
-    """Push notebook and metadata to Kaggle, keeping local notebook clean of tokens."""
+    """Push rendered notebook & metadata from gitignored staging dir, keeping tracked files clean."""
     cfg = load_config() if cfg is None else cfg
     env = kaggle_env(cfg)
     token = str(cfg.get("kaggle", {}).get("key", "")).strip()
     use_token = inject_token and bool(token) and not token.startswith("YOUR_")
-    if use_token:
-        set_notebook_token(token)
+    push_dir = stage_kaggle_push_bundle(cfg, token=token if use_token else None)
     try:
-        result = _run_with_spinner("Đang đẩy notebook lên Kaggle...", [*command, "kernels", "push", "-p", str(NOTEBOOKS_DIR)], env)
+        result = _run_with_spinner("Đang đẩy notebook lên Kaggle...", [*command, "kernels", "push", "-p", str(push_dir)], env)
         output = (result.stdout + "\n" + result.stderr).strip()
         if result.returncode:
             raise RuntimeError(f"Đẩy notebook thất bại:\n{output}")
         return output
     finally:
         if use_token:
-            set_notebook_token(None)
+            stage_kaggle_push_bundle(cfg, token=None)
 
 
 def _dataset_exists(command: list[str], dataset: str, env: dict) -> bool:

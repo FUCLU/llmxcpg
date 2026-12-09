@@ -1,0 +1,10 @@
+{
+  "kaggle": {
+    "username": "YOUR_KAGGLE_USERNAME",
+    "key": "YOUR_KAGGLE_API_KEY",
+    "kernel": "YOUR_KAGGLE_USERNAME/llmxcpg-detector",
+    "bundle_dataset": "YOUR_KAGGLE_USERNAME/llmxcpg-dataset",
+    "checkpoint_dataset": "YOUR_KAGGLE_USERNAME/llmxcpg-checkpoints"
+  },
+  "auto_sync_github": true
+}

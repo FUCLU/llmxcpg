@@ -558,11 +558,54 @@ def _infer_data_type(explicit_dt: str | None, stages: list[str] | None,
     return "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
 
 
-def _handle_push(args, results_dir):
-    config_path = results_dir / "kaggle/connection.json"
-    kernel = resolve_kernel(args.kernel, config_path)
+def _ensure_kaggle_onboarded_if_needed(cli_kernel: str | None, config_path: Path) -> str:
+    """Resolve Kaggle kernel, auto-importing ~/.kaggle/kaggle.json or prompting once on a fresh clone."""
+    kernel = resolve_kernel(cli_kernel, config_path)
+    cfg = load_config()
+    kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
+    user = str(kcfg.get("username", "")).strip()
+    key = str(kcfg.get("key", "")).strip()
+    has_creds = bool(user and not user.startswith("YOUR_") and key and not key.startswith("YOUR_"))
+    if kernel and has_creds:
+        return kernel
+
+    k_json = Path.home() / ".kaggle" / "kaggle.json"
+    if not has_creds and k_json.is_file():
+        try:
+            kd = json.loads(k_json.read_text(encoding="utf-8"))
+            ku = str(kd.get("username") or "").strip()
+            kk = str(kd.get("key") or "").strip()
+            if ku and kk:
+                setup_auth(ku, kk)
+                kernel = resolve_kernel(cli_kernel, config_path)
+                if kernel:
+                    return kernel
+        except (OSError, ValueError):
+            pass
+
+    if not sys.stdin.isatty():
+        raise ValueError("Chưa có cấu hình Kaggle trên máy này. Chạy: python cli.py auth hoặc python cli.py config")
+
+    print("\nChưa có cấu hình Kaggle trên máy này (cấu hình được lưu cục bộ trong config.json, không đẩy lên GitHub).")
+    while not user or user.startswith("YOUR_"):
+        user = input("Nhập Kaggle Username (hoặc Enter để hủy): ").strip()
+        if not user:
+            raise ValueError("Đã hủy do chưa nhập Kaggle Username.")
+    while not key or key.startswith("YOUR_"):
+        import getpass
+        key = getpass.getpass("Nhập Kaggle API Token: ").strip()
+        if not key:
+            raise ValueError("Đã hủy do chưa nhập Kaggle API Token.")
+    setup_auth(user, key)
+    kernel = resolve_kernel(cli_kernel, config_path)
     if not kernel:
         raise ValueError("Chưa có kernel. Chạy: python cli.py auth hoặc python cli.py config --kernel owner/notebook")
+    return kernel
+
+
+def _handle_push(args, results_dir):
+    config_path = results_dir / "kaggle/connection.json"
+    kernel = _ensure_kaggle_onboarded_if_needed(args.kernel, config_path)
     kernel = normalize_kernel(kernel)
     cfg = load_config()
     ckpt_ds = "" if getattr(args, "no_checkpoint", False) else args.checkpoint_dataset
@@ -871,7 +914,7 @@ def main(argv=None):
         if args.command == "reset":
             clear_git = bool(getattr(args, "with_git_identity", False))
             reset_auth(clear_git_local=clear_git)
-            print("✔ Đã xóa thông tin cấu hình Kaggle và đưa notebook/kernel-metadata.json về mặc định sạch cho GitHub.")
+            print("✔ Đã xóa thông tin cấu hình Kaggle cục bộ (không làm bẩn file trên GitHub).")
             if clear_git:
                 print("✔ Đã xóa luôn khóa Git commit --local (user.name/user.email).")
             return 0

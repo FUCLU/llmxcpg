@@ -8,6 +8,8 @@ results/
 config.json
 .kaggle/
 kaggle.json
+notebooks/kernel-metadata.json
+notebooks/.kaggle_build/
 access_token
 oauth_access_token.json
 .DS_Store
