@@ -33,7 +33,7 @@ from src.kaggle_bridge import (
 )
 from src.result_report import print_result_table, save_result_table
 from src.results_manager import clean_results, discover_runs, list_runs_table, print_combined_report, sync_results_state
-from src.status_dashboard import render_flow_diagram, render_full_status
+from src.status_dashboard import render_dataset_guide, render_flow_diagram, render_full_status
 
 
 def _mask_token(token: str) -> str:
@@ -211,7 +211,7 @@ def _render_dashboard(console, results_dir: Path) -> None:
         )
         print("1. THIẾT LẬP & MÔI TRƯỜNG : 1=config, 2=status, 3=deps, f=flow\n"
               + stage_line
-              + "3. BÁO CÁO & KIỂM TRA     : 7=report, 8=inspect, 9=trace/audit\n"
+              + "3. BÁO CÁO & KIỂM TRA     : 7=report, 8=inspect, 9=trace/audit, ds=datasets\n"
               "4. GIT & ĐỒNG BỘ GITHUB   : 10=identity, 11=sync, remote, watch\n"
               "5. DỌN DẸP & ĐẶT LẠI      : 12=clean, 13=reset | Tiện ích: build, runs, menu, clear, help, 0=exit")
         return
@@ -228,9 +228,10 @@ def _render_dashboard(console, results_dir: Path) -> None:
     for dt_k in ("original", "slice"):
         ce = catalog[dt_k]
         if ce["exists"]:
-            avail_notes.append(f"{ce['folder']}: {', '.join(ce['dataset_order'])} ({ce['total_records']} mẫu)")
+            lbl_col = "green" if dt_k == "original" else "yellow"
+            avail_notes.append(f"[{lbl_col}]{ce['folder']}:[/] {', '.join(ce['dataset_order'])} ({ce['total_records']} mẫu)")
     if avail_notes:
-        status_table.add_row("Thư mục data/:", " | ".join(avail_notes))
+        status_table.add_row("Thư mục data/:", "\n".join(avail_notes))
     status_table.add_row("Tập TEST / Stage:", f"{info['target_datasets']}  |  [green]{info['target_stages']}[/]")
     status_table.add_row("Gói dữ liệu ZIP:", f"{info['bundle_sync']}  [dim](Input: {info['bundle']})[/]")
     if git_id["is_git_repo"]:
@@ -289,7 +290,8 @@ def _render_dashboard(console, results_dir: Path) -> None:
         "[bold cyan]3. BÁO CÁO & KIỂM TRA KẾT QUẢ[/]\n"
         "  [bold yellow]7[/]  hoặc [bold white]report[/]      : Bảng Precision / Recall / F1 / FPR / Coverage & xuất MD\n"
         "  [bold yellow]8[/]  hoặc [bold white]inspect[/]     : Soi chi tiết Code gốc, Query (Q), Slice (Joern), Logits (D)\n"
-        "  [bold yellow]9[/]  hoặc [bold white]trace[/]       : Trace log lỗi (q_error/no_paths) & audit SHA-256\n\n"
+        "  [bold yellow]9[/]  hoặc [bold white]trace[/]       : Trace log lỗi (q_error/no_paths) & audit SHA-256\n"
+        "  [bold yellow]ds[/] hoặc [bold white]datasets[/]    : Đặc tính PrimeVul / SVEN / ReposVul, lý do chọn & độ phù hợp\n\n"
         "[bold cyan]4. GIT & ĐỒNG BỘ GITHUB[/]\n"
         "  [bold yellow]10[/] hoặc [bold white]identity[/]    : Xem / đổi danh tính Git Commit (--local, lịch sử, gh)\n"
         "  [bold yellow]11[/] hoặc [bold white]sync[/]        : Xem file chưa push, kiểm tra remote & đẩy lên GitHub\n"
@@ -302,7 +304,7 @@ def _render_dashboard(console, results_dir: Path) -> None:
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Menu Điều Khiển (Chọn 1-13, d, f, 4a-4c, r hoặc gõ tên lệnh)[/]",
+        title="[bold cyan]Menu Điều Khiển (Chọn 1-13, d, f, 4a-4c, r, ds hoặc gõ tên lệnh)[/]",
         box=box.ROUNDED,
         border_style="cyan",
     ))
@@ -394,6 +396,7 @@ def _show_help(console) -> None:
                 ("7", "report", "Hiện bảng kết quả & xuất results/RESULTS_SUMMARY.md"),
                 ("8", "inspect", "Soi Code gốc, Query (Q), Slice (Joern), Logits (D) từng mẫu"),
                 ("9", "trace / audit", "Quét log lỗi (q_error, no_paths) & kiểm tra SHA-256"),
+                ("ds", "datasets", "Đặc tính PrimeVul / SVEN / ReposVul, lý do chọn & độ phù hợp"),
             ],
         ),
         (
@@ -814,9 +817,9 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
             else "hàng đợi khi Enter / xong lệnh (cài 'prompt_toolkit' để hiện tức thì)"
         )
         if HAS_RICH and console is not None:
-            console.print(f"[dim]🔔 Realtime Remote Watcher: ON (20s/lần; theo dõi đổi code .py 2.5s; chế độ: {mode_note}; gõ 'watch').[/]")
+            console.print(f"[dim]🔔 Realtime Watcher: ON (remote 20s/lần; code/data trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').[/]")
         else:
-            print(f"🔔 Realtime Remote Watcher: ON (20s/lần; theo dõi đổi code .py 2.5s; chế độ: {mode_note}; gõ 'watch').")
+            print(f"🔔 Realtime Watcher: ON (remote 20s/lần; code/data trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').")
 
     restart_requested = False
     try:
@@ -868,12 +871,14 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
             try:
                 if choice in ("1", "config", "auth", "setup"):
                     _do_kaggle_config_submenu(console, handlers)
+                    watcher.refresh_data_baseline()
                 elif choice == "build":
                     from build_bundle import rebuild_bundle
                     info = rebuild_bundle()
                     print(f"✔ Đã đồng bộ Bundle ZIP: {info['bundle_id'][:12]} ({info['total_manifest_files']} files)")
                     auto_sync_github("rebuild bundle ZIP")
                     watcher.refresh_baseline()
+                    watcher.refresh_data_baseline()
                 elif choice in ("2", "status"):
                     render_full_status(results_dir, check_remote=False)
                 elif choice in ("3", "deps", "install-deps", "env"):
@@ -884,20 +889,26 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                     render_flow_diagram()
                 elif choice in ("d", "data", "mode", "data-type"):
                     _switch_data_mode_flow(console)
+                    watcher.refresh_data_baseline()
                     _render_dashboard(console, results_dir)
                 elif choice in ("4a", "stage-q", "q-stage"):
                     _push_stages_flow(console, handlers, ["q"], default_resume=False, results_dir=results_dir)
+                    watcher.refresh_data_baseline()
                 elif choice in ("4b", "stage-joern", "joern-stage"):
                     _push_stages_flow(console, handlers, ["joern"], default_resume=True, results_dir=results_dir)
+                    watcher.refresh_data_baseline()
                 elif choice in ("4c", "stage-d", "d-stage"):
                     cur_dt = current_notebook_target().get("data_type", "original")
                     _push_stages_flow(console, handlers, ["d"], default_resume=(cur_dt == "original"), results_dir=results_dir)
+                    watcher.refresh_data_baseline()
                 elif choice in ("5", "pull"):
                     handlers["pull"](wait=True)
                 elif choice in ("6", "run-all", "run_all", "push"):
                     _push_stages_flow(console, handlers, None, default_resume=False, results_dir=results_dir)
+                    watcher.refresh_data_baseline()
                 elif choice in ("r", "resume"):
                     _do_resume_wizard(handlers, results_dir)
+                    watcher.refresh_data_baseline()
                 elif choice in ("7", "report"):
                     _show_latest_results(results_dir)
                 elif choice in ("8", "inspect"):
@@ -910,15 +921,19 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                 elif choice == "audit":
                     from run_pipeline import cmd_audit
                     cmd_audit()
+                elif choice in ("ds", "datasets", "data-info"):
+                    render_dataset_guide()
                 elif choice in ("10", "identity"):
                     manage_git_identity(repo_dir=ROOT, interactive=True)
                 elif choice in ("11", "sync"):
                     sync_github_repo(repo_dir=ROOT, interactive=True)
                     watcher.refresh_baseline()
+                    watcher.refresh_data_baseline()
                 elif choice in ("remote", "update", "fetch", "git-pull", "check-remote"):
                     st = check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=True)
                     watcher.set_baseline(st)
                     watcher.check_code_changes()
+                    watcher.check_data_changes()
                     if watcher.offer_code_reload(default_restart=True, interactive=True):
                         restart_requested = True
                         break
@@ -931,8 +946,9 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                     clean_results(results_dir, mode="interactive")
                 elif choice in ("13", "reset"):
                     _do_reset_flow(handlers)
+                    watcher.refresh_data_baseline()
                 else:
-                    print("Lựa chọn không hợp lệ. Nhập 1-13, d, f, 4a-4c, r, remote, watch, reload, build, runs, menu, clear, help hoặc 0 để thoát.")
+                    print("Lựa chọn không hợp lệ. Nhập 1-13, d, f, 4a-4c, r, ds, remote, watch, reload, build, runs, menu, clear, help hoặc 0 để thoát.")
             except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
                 print(f"Lỗi: {error}", file=sys.stderr)
             except KeyboardInterrupt:

@@ -696,6 +696,7 @@ def main(argv=None):
     status_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     commands.add_parser("flow", help="Vẽ sơ đồ luồng dữ liệu LLMxCPG (đầu vào & đầu ra từng Stage)")
+    commands.add_parser("datasets", aliases=["ds"], help="Xem đặc tính PrimeVul / SVEN / ReposVul, lý do chọn & độ phù hợp với pipeline")
 
     avail_ds_list = available_datasets() or ["primevul", "sven", "reposvul"]
 
@@ -935,6 +936,9 @@ def main(argv=None):
         if args.command == "flow":
             from src.status_dashboard import render_flow_diagram
             return render_flow_diagram()
+        if args.command in ("datasets", "ds"):
+            from src.status_dashboard import render_dataset_guide
+            return render_dataset_guide()
         if args.command == "sync":
             from src.git_identity import sync_github_repo
             return 0 if sync_github_repo(repo_dir=ROOT, interactive=True) else 1

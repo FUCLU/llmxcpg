@@ -1249,18 +1249,44 @@ def _poll_remote_snapshot(repo_dir: Path = ROOT, timeout: int = 6) -> dict:
 
 
 def snapshot_cli_code_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]:
-    """Capture (mtime_ns, size) of local CLI/source Python files to detect on-disk code changes."""
+    """Capture (mtime_ns, size) of local CLI/source/reproduction Python files to detect on-disk code changes."""
     root = Path(repo_dir)
     tracked: list[Path] = []
     for name in ("cli.py", "run_pipeline.py", "build_bundle.py"):
         p = root / name
         if p.is_file():
             tracked.append(p)
-    src_dir = root / "src"
-    if src_dir.is_dir():
-        for p in sorted(src_dir.rglob("*.py")):
-            if "__pycache__" not in p.parts and p.is_file():
-                tracked.append(p)
+    for sub in ("src", "reproduction", "queries"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            for p in sorted(sub_dir.rglob("*.py")):
+                if "__pycache__" not in p.parts and p.is_file():
+                    tracked.append(p)
+    snap: dict[str, tuple[int, int]] = {}
+    for p in tracked:
+        try:
+            st = p.stat()
+            snap[p.relative_to(root).as_posix()] = (int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
+        except OSError:
+            continue
+    return snap
+
+
+def snapshot_workspace_data_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]:
+    """Capture (mtime_ns, size) of dataset JSONs, bundle ZIP, prompts, and notebook config."""
+    root = Path(repo_dir)
+    tracked: list[Path] = []
+    for rel in ("data/llmxcpg_full_pipeline_bundle.zip", "notebooks/llmxcpg_full_pipeline.ipynb"):
+        p = root / rel
+        if p.is_file():
+            tracked.append(p)
+    for sub in ("data/data_original", "data/data_slice"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            tracked.extend(p for p in sorted(sub_dir.glob("*.json")) if p.is_file())
+    prompts_dir = root / "prompts"
+    if prompts_dir.is_dir():
+        tracked.extend(p for p in sorted(prompts_dir.rglob("*")) if p.is_file())
     snap: dict[str, tuple[int, int]] = {}
     for p in tracked:
         try:
@@ -1318,6 +1344,36 @@ def _render_code_reload_notice(changed_files: list[str], is_live_idle: bool = Fa
         ))
     except ImportError:
         print("\n=== CODE PYTHON TRÊN MÁY ĐÃ THAY ĐỔI ===")
+        for ln in lines:
+            print(f"  {ln}")
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
+def _render_data_change_notice(changed_files: list[str]) -> None:
+    """Print notice when dataset JSONs, bundle ZIP, prompts, or notebook change on disk."""
+    lines = [f"📦 Phát hiện {len(changed_files)} file dữ liệu / bundle trên máy vừa thay đổi:"]
+    for f in changed_files[:8]:
+        lines.append(f"    • {f}")
+    if len(changed_files) > 8:
+        lines.append(f"    ... và {len(changed_files) - 8} file khác")
+    lines.append("Gõ 'menu' hoặc 'status' để xem số liệu & trạng thái bundle mới nhất.")
+
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        Console().print(Panel(
+            "\n".join(lines),
+            title="[bold green]Dữ Liệu / Bundle Trên Máy Đã Cập Nhật[/]",
+            border_style="green",
+            box=box.ROUNDED,
+        ))
+    except ImportError:
+        print("\n=== DỮ LIỆU / BUNDLE TRÊN MÁY ĐÃ CẬP NHẬT ===")
         for ln in lines:
             print(f"  {ln}")
     try:
@@ -1390,6 +1446,8 @@ class RemoteUpdateWatcher:
         self._last_code_sig = dict(self._code_baseline)
         self._pending_code_files: list[str] = []
         self._code_reload_prompt_pending = False
+        self._last_data_sig = snapshot_workspace_data_files(self.repo_dir)
+        self._pending_data_files: list[str] = []
         if initial_status:
             self.set_baseline(initial_status)
 
@@ -1448,9 +1506,37 @@ class RemoteUpdateWatcher:
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=1.5)
 
+    def refresh_data_baseline(self) -> None:
+        """Re-snapshot local dataset/bundle/notebook files (call after CLI modifies them itself)."""
+        cur = snapshot_workspace_data_files(self.repo_dir)
+        with self._lock:
+            self._last_data_sig = cur
+            self._pending_data_files.clear()
+
+    def check_data_changes(self) -> list[str]:
+        """Detect modified/added/removed dataset JSONs, bundle ZIP, prompts, or notebook."""
+        cur = snapshot_workspace_data_files(self.repo_dir)
+        with self._lock:
+            prev = self._last_data_sig
+            changed = sorted({k for k in set(cur) | set(prev) if cur.get(k) != prev.get(k)})
+            if not changed:
+                return []
+            self._last_data_sig = cur
+            can_live_print = self._idle and self._live_print_ready
+            if can_live_print:
+                self._pending_data_files.clear()
+            else:
+                for f in changed:
+                    if f not in self._pending_data_files:
+                        self._pending_data_files.append(f)
+        if can_live_print:
+            _render_data_change_notice(changed)
+        return changed
+
     def check_now(self) -> dict | None:
         """Poll immediately and queue/return event if remote changed."""
         self.check_code_changes()
+        self.check_data_changes()
         return self._poll_once()
 
     def check_code_changes(self) -> list[str]:
@@ -1518,13 +1604,15 @@ class RemoteUpdateWatcher:
     def flush_pending(self) -> int:
         """Print any notifications collected while CLI was busy or fallback-blocking."""
         with self._lock:
-            if not self._pending_events:
-                return 0
-            events = [self._pending_events[-1]]
+            events = [self._pending_events[-1]] if self._pending_events else []
             self._pending_events.clear()
+            data_files = list(self._pending_data_files)
+            self._pending_data_files.clear()
         for ev in events:
             _render_realtime_remote_notice(ev)
-        return len(events)
+        if data_files:
+            _render_data_change_notice(data_files)
+        return len(events) + (1 if data_files else 0)
 
     @contextlib.contextmanager
     def idle_prompt(self, live_print_ready: bool = False):
@@ -1534,8 +1622,12 @@ class RemoteUpdateWatcher:
             self._live_print_ready = live_print_ready
             flushed_now = [self._pending_events[-1]] if self._pending_events else []
             self._pending_events.clear()
+            data_now = list(self._pending_data_files)
+            self._pending_data_files.clear()
         for ev in flushed_now:
             _render_realtime_remote_notice(ev)
+        if data_now:
+            _render_data_change_notice(data_now)
         try:
             yield
         finally:
@@ -1599,6 +1691,7 @@ class RemoteUpdateWatcher:
                 continue
             try:
                 self.check_code_changes()
+                self.check_data_changes()
             except Exception:
                 pass
             now = time.monotonic()
