@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from reproduction.evaluation_data import DATA_TYPES, default_d_instruction
+from reproduction.evaluation_data import DATA_TYPES, default_d_instruction, format_d_instruction
 from reproduction.pipeline import artifact_dir, load_sources, read_json, write_json
 
 
@@ -119,7 +119,7 @@ def main(argv=None):
         else:
             d_inst_file = run / "d_instruction.json"
             instruction = read_json(d_inst_file)["instruction"] if d_inst_file.is_file() else default_d_instruction()
-            replaced = instruction.replace("Single word: VULNERABLE or BENIGN", "Single word: Yes (if code is VULNERABLE) or No (if code is BENIGN)")
+            replaced = format_d_instruction(instruction)
             slice_count, max_d_tokens = 0, 0
             for sample in samples:
                 sl_path = artifact_dir(run, sample) / "slices.json"

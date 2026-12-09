@@ -219,6 +219,15 @@ def default_d_instruction(data_root: Path | None = None) -> str:
     return DEFAULT_D_INSTRUCTION
 
 
+def format_d_instruction(instruction: str) -> str:
+    """Apply the paper's Yes/No output-format replacement to a D instruction."""
+    target = "Single word: Yes (if code is VULNERABLE) or No (if code is BENIGN)"
+    for marker in ("Single word: VULNERABLE or BENIGN", "One word: VULNERABLE or BENIGN"):
+        if marker in instruction:
+            return instruction.replace(marker, target)
+    return instruction
+
+
 def inventory(data_dir):
     result = {"scope": "test_only", "datasets": {}}
     for name, spec in TEST_DATASETS.items():

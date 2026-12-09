@@ -7,6 +7,8 @@ import json
 import math
 from pathlib import Path
 
+from reproduction.evaluation_data import format_d_instruction
+
 
 def audit(root, code_dir=None):
     root = Path(root)
@@ -29,7 +31,7 @@ def audit(root, code_dir=None):
         assert len(rows) == len(selected_raw)
         assert [{k: v for k, v in r.items() if k != "dataset"} for r in combined if r["dataset"] == name] == rows
         instruction = read(folder / "d_instruction.json")["instruction"]
-        replaced = instruction.replace("Single word: VULNERABLE or BENIGN", "Single word: Yes (if code is VULNERABLE) or No (if code is BENIGN)")
+        replaced = format_d_instruction(instruction)
         system = (code_dir / "prompts/detect_system_prompt.txt").read_text(encoding="utf-8")
         tokens, probabilities, counts, verified_slices = [], [], Counter(tp=0, fp=0, fn=0, tn=0), 0
         for row, source in zip(rows, selected_raw):

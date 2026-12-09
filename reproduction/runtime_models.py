@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 
+from reproduction.evaluation_data import format_d_instruction
 from reproduction.pipeline import ROOT, digest, read_json, write_json
 
 
@@ -327,8 +328,7 @@ class DetectionModel:
         save_environment(args)
 
     def predict(self, code, instruction=None):
-        instruction = (self.instruction if instruction is None else instruction).replace("Single word: VULNERABLE or BENIGN",
-                                               "Single word: Yes (if code is VULNERABLE) or No (if code is BENIGN)")
+        instruction = format_d_instruction(self.instruction if instruction is None else instruction)
         prompt = f"{self.system_prompt}\n\n## Instruction:\n{instruction}\n## Input:\n{code}\n## Response:\n"
         inputs = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
         length = inputs["input_ids"].shape[1]
