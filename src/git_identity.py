@@ -458,6 +458,35 @@ def verify_or_choose_git_identity(repo_dir: Path = ROOT, cfg: dict | None = None
     return True
 
 
+def _print_git_sync_legend(context: str = "push_check") -> None:
+    """Print concise Vietnamese Git guidance explaining fetch/rebase/merge/stash/abort/reset."""
+    if context == "push_check":
+        notes = [
+            "Chú giải nhanh trước khi Push:",
+            "  • Fetch         : Tải thông tin mới về xem trước, KHÔNG sửa file trên máy.",
+            "  • Pull --rebase : (Khuyên dùng) Kéo code mới làm nền rồi xếp code bạn lên trên.",
+            "  • Pull / Merge  : Kéo code mới và tạo thêm 1 commit gộp 2 bên lại.",
+            "  • Vẫn Push      : Chỉ chạy nếu remote chưa đi trước (nếu trễ sẽ bị từ chối).",
+            "  Thuật ngữ cứu hộ khi lỗi / conflict:",
+            "    - --abort          : Hủy pull/rebase đang dở, giữ nguyên code trên máy.",
+            "    - git reset (mềm)  : Rút khỏi hàng chờ commit, KHÔNG mất code vừa sửa.",
+            "    - git reset --hard : XÓA SẠCH sửa đổi trên máy để ép giống y hệt GitHub.",
+        ]
+    else:
+        notes = [
+            "Chú giải nhanh đồng bộ code mới:",
+            "  • Fetch         : Xem trước commit/file đổi trên GitHub, KHÔNG đụng file máy.",
+            "  • Pull --rebase : Đưa code GitHub về làm gốc rồi xếp commit bạn lên trên (thẳng đẹp).",
+            "  • Merge / Pull  : Giữ 2 nhánh song song và tạo thêm 1 commit gộp lại.",
+            "  An toàn dữ liệu & cứu hộ:",
+            "    - git stash        : Cất tạm file đang sửa sang ngăn riêng rồi tự trả lại.",
+            "    - --abort          : Quay xe an toàn khi gặp conflict (không mất code).",
+            "    - git reset (mềm)  : Bỏ khỏi hàng chờ commit, giữ nguyên code đã sửa.",
+            "    - git reset --hard : XÓA SẠCH mọi sửa đổi cục bộ để ép quay về 1 commit cũ.",
+        ]
+    print("\n" + "\n".join(notes))
+
+
 def _pre_push_remote_check(repo_dir: Path, interactive: bool) -> bool:
     """Display local pending changes and check remote commits/branches before pushing.
 
@@ -522,12 +551,13 @@ def _pre_push_remote_check(repo_dir: Path, interactive: bool) -> bool:
 
     git_bin = st["git_bin"]
     while st["has_update"] or st["new_remote_branches"]:
+        _print_git_sync_legend("push_check")
         print("\nPhát hiện cập nhật/nhánh mới trên remote — chọn hướng xử lý trước khi push:")
-        print("  1. Fetch (git fetch --prune) để xem chi tiết commit/nhánh mới trước")
-        print("  2. Pull --rebase (đồng bộ code mới, đặt thay đổi của mình lên trên) rồi Push")
-        print("  3. Pull / Merge (--no-rebase) rồi Push")
-        print("  4. Vẫn tiếp tục Commit & Push thẳng lên nhánh hiện tại")
-        print("  0. Hủy thao tác push")
+        print("  1. Fetch (git fetch --prune — chỉ xem trước commit/nhánh mới, chưa đổi file trên máy)")
+        print("  2. Pull --rebase (kéo code mới về, xếp thay đổi của bạn lên trên rồi Push — Khuyên dùng)")
+        print("  3. Pull / Merge (--no-rebase — tạo 1 commit gộp rồi Push)")
+        print("  4. Vẫn Push (chỉ thành công nếu remote không có commit mới hơn bạn)")
+        print("  0. Hủy thao tác push (toàn bộ thay đổi trên máy giữ nguyên)")
         if has_rich:
             pick = Prompt.ask("Chọn hướng xử lý", choices=["0", "1", "2", "3", "4"], default="2" if st["has_update"] else "1").strip()
         else:
@@ -588,13 +618,13 @@ def sync_github_repo(reason: str = "manual sync from CLI", repo_dir: Path = ROOT
         if interactive and not auto_message:
             try:
                 from rich.prompt import Prompt
-                commit_msg = Prompt.ask("Commit message (gõ '0' để hủy)", default=reason).strip() or reason
+                commit_msg = Prompt.ask("Commit message (gõ '0' để hủy — chỉ rút khỏi hàng chờ, code vẫn giữ nguyên)", default=reason).strip() or reason
             except ImportError:
-                raw = input(f"Commit message [{reason}] (gõ '0' để hủy): ").strip()
+                raw = input(f"Commit message [{reason}] (gõ '0' để hủy — code vẫn giữ nguyên): ").strip()
                 commit_msg = raw or reason
             if commit_msg.lower() in ("0", "back", "b", "cancel", "huy"):
                 _run_git(git_bin, ["reset"], repo_dir, timeout=15)
-                print("Đã hủy commit/push.")
+                print("Đã hủy commit/push (git reset mềm: toàn bộ file bạn vừa sửa trên máy vẫn còn nguyên).")
                 return False
         cm_res = _run_git(git_bin, ["commit", "-m", commit_msg], repo_dir, timeout=30)
         if cm_res.returncode and "nothing to commit" not in (cm_res.stdout + cm_res.stderr).lower():
@@ -608,6 +638,7 @@ def sync_github_repo(reason: str = "manual sync from CLI", repo_dir: Path = ROOT
         return True
     err = push_res.stderr.strip() or push_res.stdout.strip()
     print(f"⚠ Lưu ý git push: {err}")
+    print("  Gợi ý: Nếu báo 'non-fast-forward' / 'rejected', nghĩa là GitHub vừa có commit mới hơn. Hãy chạy lại '11' (sync) và chọn '2 (Pull --rebase)'.")
     return False
 
 
@@ -985,6 +1016,7 @@ def _execute_remote_sync_action(git_bin: str, repo_dir: Path, status: dict, acti
     stashed = False
     if status["dirty_count"] > 0:
         print(f"⚠ Phát hiện {status['dirty_count']} file đang sửa chưa commit trên máy.")
+        print("  (git stash = cất tạm code bạn đang sửa vào ngăn riêng, kéo xong tự trả lại — không mất code.)")
         print("  1: Tự động git stash -> đồng bộ -> git stash pop (khuyên dùng)")
         print("  2: Chạy trực tiếp không stash (dừng nếu trùng file đang sửa)")
         print("  0: Hủy thao tác đồng bộ")
@@ -1029,11 +1061,23 @@ def _execute_remote_sync_action(git_bin: str, repo_dir: Path, status: dict, acti
         conf_res = _run_git(git_bin, ["diff", "--name-only", "--diff-filter=U"], repo_dir, timeout=10)
         has_conflicts = bool(conf_res.returncode == 0 and conf_res.stdout.strip())
         if has_conflicts:
-            print("Các file đang conflict:")
+            print("Các file đang bị trùng sửa (conflict):")
             for f in conf_res.stdout.splitlines():
                 print(f"  - {f}")
             abort_cmd = "git rebase --abort" if action == "rebase" else "git merge --abort"
-            print(f"Gợi ý: giải quyết conflict rồi commit, hoặc chạy '{abort_cmd}' để hoàn tác.")
+            cont_cmd = "git rebase --continue" if action == "rebase" else "git commit"
+            print("\nHướng dẫn xử lý conflict:")
+            print("  • Cách 1 — Sửa conflict rồi chạy tiếp:")
+            print("      1. Mở file trên, chọn code giữ lại (xóa <<<<<<< / ======= / >>>>>>>) rồi lưu.")
+            print(f"      2. Chạy: git add .  tiếp theo  {cont_cmd}")
+            print("  • Cách 2 — Hoàn tác an toàn (KHÔNG mất code):")
+            print(f"      Chạy: {abort_cmd}  (quay về nguyên trạng trước lúc đồng bộ)")
+            print("  • Cách 3 — Bỏ hẳn code máy để lấy y hệt GitHub (CẨN THẬN):")
+            print(f"      1. Chạy: {abort_cmd}  tiếp theo  git reset --hard {merge_target}")
+            print("      2. (--hard sẽ XÓA SẠCH sửa đổi chưa commit; git reset thường chỉ rút khỏi hàng chờ.)")
+            if stashed:
+                print("  • Lấy lại code đã cất tạm (stash):")
+                print("      git stash list  (xem ngăn tạm)  |  git stash pop  (lấy lại)")
         git_dir = repo_dir / ".git"
         in_progress = any((git_dir / marker).exists() for marker in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
         if stashed:
@@ -1140,6 +1184,7 @@ def check_remote_updates(
     git_bin = status["git_bin"]
     while status["has_update"]:
         _render_remote_update_panel(status)
+        _print_git_sync_legend("remote_update")
         print("Tùy chọn đồng bộ với remote:")
         print("  1. Fetch (git fetch — tải thông tin commit mới về xem trước, chưa đổi code)")
         print("  2. Merge (git fetch + git merge — gộp thay đổi remote vào nhánh hiện tại)")
