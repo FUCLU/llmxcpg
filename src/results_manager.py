@@ -325,57 +325,60 @@ def update_datasets_index(results_dir: Path) -> dict:
 
 
 def _paper_legend_sections() -> list[tuple[str, list[tuple[str, str]]]]:
-    """Return structured Vietnamese legend sections explaining every report column and formula."""
+    """Return structured Vietnamese legend sections explaining every report column, formula, and evaluation thresholds."""
     return [
         (
-            "1. Nhóm chỉ số chung (Bảng Mức File, Mức Slice, CWE)",
+            "1. Nhóm chỉ số chung & Ngưỡng đánh giá (Mức File, Mức Slice, CWE)",
             [
-                ("OK/Tổng", "Ở bảng File nguồn / CWE: số file phân loại thành công (status='ok') / tổng số file trong tập test. Ở bảng Mức Slice: số slice đã chấm thành công / tổng số slice được cắt ra."),
-                ("Cov (Coverage)", "Tỷ lệ OK / Tổng (% mẫu pipeline xử lý ra được nhãn Yes/No, không bị kẹt ở q_error, no_paths, joern_error, d_error; mẫu lỗi không bị ép thành No)."),
-                ("Prec / Recall / F1 / Acc / FPR", "Precision = TP/(TP+FP), Recall = TP/(TP+FN), F1 = 2*TP/(2*TP+FP+FN), Accuracy = (TP+TN)/OK, FPR = FP/(FP+TN) — chỉ tính trên các mẫu OK."),
-                ("TP / FP / FN / TN", "True Positive (bắt đúng lỗ hổng), False Positive (báo nhầm file sạch), False Negative (bỏ sót lỗ hổng), True Negative (đoán đúng file sạch)."),
+                ("OK/Tổng", "Ở bảng File nguồn / CWE: số file phân loại thành công (status='ok') / tổng file test. Ở bảng Mức Slice: số slice chấm thành công / tổng slice cắt ra."),
+                ("Cov (Coverage)", "Tỷ lệ OK / Tổng (% mẫu ra được nhãn Yes/No). Ngưỡng: Tốt >= 90% | Trung bình 75–<90% | Cảnh báo < 75% (nhiều mẫu lỗi/no_paths sẽ gây thiên lệch chọn mẫu)."),
+                ("Precision (Prec)", "TP/(TP+FP) — tỷ lệ dự đoán VULNERABLE đúng thật. Ngưỡng: Tốt >= 75% | Trung bình 55–<75% | Kém < 55% (báo động giả cao)."),
+                ("Recall", "TP/(TP+FN) — tỷ lệ bắt trúng lỗ hổng thật. Ngưỡng: Tốt >= 75% | Trung bình 55–<75% | Kém < 55% (bỏ sót nhiều lỗ hổng FN)."),
+                ("F1-Score (F1)", "2*TP/(2*TP+FP+FN) — trung bình điều hòa Precision & Recall. Ngưỡng: Tốt >= 75% | Trung bình 55–<75% | Kém < 55%."),
+                ("Accuracy (Acc)", "(TP+TN)/OK — độ chính xác tổng thể trên mẫu OK. Ngưỡng: Tốt >= 75% | Trung bình 55–<75% | Kém < 55% (luôn đọc kèm F1 và FPR khi tập dữ liệu lệch lớp)."),
+                ("FPR", "FP/(FP+TN) — tỷ lệ báo nhầm file/slice sạch thành có lỗi. Ngưỡng: Tốt <= 15% | Trung bình >15–25% | Cảnh báo > 25% (gây quá tải triage)."),
+                ("TP / FP / FN / TN & Support CWE", "TP (bắt đúng lỗi), FP (báo nhầm sạch), FN (bỏ sót lỗi), TN (đoán đúng sạch). Ở bảng CWE: OK >= 20 đáng tin cậy | 5–19 tham khảo | < 5 quá ít mẫu (dễ nhảy %)."),
             ],
         ),
         (
             "2. Bảng Chất lượng Stage Q/Joern & Tỷ lệ Nén Code (Paper Sec 4.3.1)",
             [
-                ("Mode", "Chế độ chạy của lượt đó — original (từ data_original) hoặc slice (từ data_slice)."),
-                ("Stage Q", "Số file sinh query CPGQL thành công / tổng file, kèm (e=...) là số file bị q_error. Nếu chạy data_slice thì là SKIP."),
-                ("Joern", "Số file cắt được ít nhất 1 slice / tổng file, kèm (0p=...) là số file no_paths (không tìm thấy luồng nào). Nếu chạy data_slice thì là PRE-SLICE."),
-                ("Slices", "Tổng số slice sinh ra từ Joern (hoặc đọc sẵn từ data_slice)."),
-                ("LOC Gốc", "Số dòng code thực thi trung bình của file nguồn gốc (đã loại dòng trống, comment //, /* */ và tiêu đề File number X:)."),
-                ("LOC Sl (LOC Slice)", "Số dòng code thực thi trung bình của mỗi slice sau khi cắt (đã loại dòng trống, comment và bọc markdown ### Source Code: nếu có)."),
-                ("Giảm Dòng", "Tỷ lệ nén dòng trung bình 1 - (LOC_slice / LOC_gốc) (vd: 85.59% nghĩa là lát cắt ngắn hơn 85.59% số dòng so với bản gốc)."),
-                ("Giảm Ký Tự", "Tỷ lệ nén số ký tự code trung bình 1 - (Chars_slice / Chars_gốc)."),
+                ("Mode", "Chế độ chạy — original (từ data_original) hoặc slice (từ data_slice)."),
+                ("Stage Q", "Số file sinh query CPGQL OK / tổng file, kèm (e=...) là q_error. Ngưỡng: Tốt >= 95% (e <= 5%) | Trung bình 85–<95% | Cảnh báo < 85% (kiểm tra prompt/model Q). Nếu data_slice: SKIP."),
+                ("Joern", "Số file cắt được >= 1 slice / tổng file, kèm (0p=...) là no_paths. Ngưỡng: Tốt >= 80% (0p <= 20%) | Trung bình 65–<80% | Cảnh báo < 65% (query CPGQL quá hẹp hoặc mất luồng dữ liệu). Nếu data_slice: PRE-SLICE."),
+                ("Slices & LOC (Gốc / Sl)", "Tổng slice sinh ra; LOC Gốc / LOC Sl là số dòng code thực thi TB (đã bỏ dòng trống & comment). Nên thấy LOC Sl giảm rõ rệt so với LOC Gốc."),
+                ("Giảm Dòng (%)", "1 - (LOC_slice / LOC_gốc). Ngưỡng: Tối ưu >= 60% (đạt mục tiêu Paper ~70–90%) | Trung bình 30–<60% | Cảnh báo < 30% (ít tác dụng cắt) hoặc > 95% kèm Recall thấp (cắt quá cụt)."),
+                ("Giảm Ký Tự (%)", "1 - (Chars_slice / Chars_gốc). Ngưỡng: Tối ưu >= 60% | Trung bình 30–<60% | Cảnh báo < 30% (tiết kiệm ít token cho LLM Stage D)."),
             ],
         ),
         (
             "3. Bảng So sánh data_original vs data_slice (Paper Appendix C)",
             [
                 ("File OK", "Giống OK/Tổng theo file nguồn ở từng chế độ (original vs slice)."),
-                ("Acc(File) / F1(File) / FPR(File)", "Chỉ số ở mức file nguồn sau khi gộp tất cả slice cùng file_name bằng max P(Yes)."),
-                ("Acc(Slice) / F1(Slice)", "Chỉ số tính trực tiếp trên từng slice riêng lẻ (chưa gộp theo file — đây là mức đối chiếu trực tiếp với các bảng trong paper)."),
+                ("Acc(File) / F1(File) / FPR(File)", "Chỉ số mức file sau khi gộp tất cả slice cùng file_name bằng max P(Yes). Ngưỡng đánh giá giống Nhóm 1 (Acc/F1 >= 75% Tốt, FPR <= 15% Tốt)."),
+                ("Acc(Slice) / F1(Slice)", "Chỉ số trực tiếp trên từng slice riêng lẻ (đối chiếu với bảng gốc trong paper)."),
+                ("Ngưỡng lệch |Δ| (original vs slice)", "Độ chênh |Acc_orig - Acc_slice| & |F1_orig - F1_slice|: Tốt <= 3% (pipeline Q→Joern tái tạo chuẩn) | Chấp nhận >3–8% | Cảnh báo > 8% (kiểm tra Q/Joern hoặc đối chiếu bảng Tập giao chung nếu lệch mẫu)."),
             ],
         ),
         (
             "4. Bảng Độ phức tạp Code (LOC, CC, Funcs, Branches, Nesting)",
             [
                 ("Files", "Số file nguồn gốc đã đo được độ phức tạp."),
-                ("LOC TB", "Trung bình số dòng code thực thi mỗi file (không tính dòng trống & comment)."),
-                ("CC TB", "Độ phức tạp vòng (Cyclomatic Complexity) trung bình = 1 + số điểm rẽ nhánh (if / else if / for / while / case / ? / && / ||)."),
-                ("Funcs", "Số lượng hàm định nghĩa trung bình trong 1 file."),
-                ("Branches", "Số cấu trúc rẽ nhánh (if / for / while / switch / case / ?) trung bình trong 1 file."),
-                ("Nesting", "Độ sâu lồng khối { } trung bình mỗi file và giá trị lớn nhất (max X)."),
+                ("LOC TB", "Trung bình số dòng code thực thi/file. Ngưỡng: Ngắn/Đơn giản < 50 | Trung bình 50–150 | Dài/Phức tạp > 150 dòng (rất cần slicing chặt)."),
+                ("CC TB", "Độ phức tạp vòng = 1 + số điểm rẽ nhánh. Ngưỡng: Thấp <= 10 | Trung bình >10–20 | Cao > 20 (nhiều nhánh, dễ tăng no_paths hoặc phình slice)."),
+                ("Funcs", "Số hàm TB/file. Ngưỡng: <= 2 (mức đơn/hẹp hàm) | > 2 (đa hàm — đòi hỏi truy vết liên hàm inter-procedural)."),
+                ("Branches", "Số nhánh rẽ (if/for/while/switch/case/?) TB/file. Ngưỡng: Ít <= 8 | Trung bình >8–20 | Dày > 20 nhánh/file."),
+                ("Nesting", "Độ sâu lồng khối { } (mean / max). Ngưỡng: Nông (mean <= 3, max <= 4) | Trung bình (mean 3–4.5 hoặc max 5–6) | Sâu (mean > 4.5 hoặc max >= 7 — dễ sót kiểm tra biên)."),
             ],
         ),
         (
             "5. Bảng Khảo sát Ngưỡng γ (Paper Fig. 7 & Appendix D)",
             [
-                ("Level", "Đang quét ngưỡng ở mức source (theo file sau khi gộp max P) hay slice (từng slice riêng lẻ)."),
-                ("γ Paper", "Ngưỡng mặc định từ bài báo (PrimeVul = 0.594, FormAI = 0.547, SVEN = 0.334, ReposVul = 0.193)."),
+                ("Level", "Quét ngưỡng xác suất P(Yes) ở mức source (gộp max P theo file) hay slice (từng slice riêng lẻ)."),
+                ("γ Paper", "Ngưỡng mặc định từ paper (PrimeVul = 0.594, FormAI = 0.547, SVEN = 0.334, ReposVul = 0.193, PKCO = 0.320)."),
                 ("Acc@Paper / F1@Paper", "Accuracy và F1-Score đạt được tại ngưỡng mặc định của bài báo."),
-                ("γ* Acc / Best Acc", "Ngưỡng tối ưu tìm được trên dữ liệu thực tế cho Accuracy cao nhất và giá trị Accuracy cao nhất đó."),
-                ("γ* F1 / Best F1", "Ngưỡng tối ưu tìm được trên dữ liệu thực tế cho F1-Score cao nhất và giá trị F1 cao nhất đó."),
+                ("Độ lệch ngưỡng |γ* - γ Paper|", "Độ lệch so với ngưỡng tối ưu thực tế: Ổn định <= 0.10 | Lệch vừa >0.10–0.25 | Cảnh báo lệch mạnh > 0.25 (phân phối P(Yes) dịch nhiều so với paper)."),
+                ("Mức tăng Best - @Paper (γ* Acc / γ* F1)", "Chênh Best Acc - Acc@Paper hoặc Best F1 - F1@Paper: < 2% (ngưỡng Paper đã gần tối ưu) | 2–5% (có dư địa tinh chỉnh) | > 5% (nên hiệu chỉnh sang γ* nếu cỡ mẫu đủ lớn)."),
             ],
         ),
     ]
@@ -428,6 +431,12 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                     f"{_fmt_pct(sl_m.get('f1'))} | {_fmt_pct(sl_m.get('accuracy'))} | {_fmt_pct(sl_m.get('fpr'))} | "
                     f"{sl_m['classified_slices']}/{sl_m['generated_slices']} | {_fmt_pct(sl_m.get('slice_coverage'))} |"
                 )
+        lines.extend([
+            "",
+            "> **Ngưỡng đánh giá (Mức Slice):** `Prec / Recall / F1 / Acc`: **Tốt** `>= 75%` | **TB** `55–<75%` | **Kém** `< 55%` • "
+            "`FPR`: **Tốt** `<= 15%` | **TB** `>15–25%` | **Cảnh báo** `> 25%` • "
+            "`Slice Cov`: **Tốt** `>= 90%` | **TB** `75–<90%` | **Cảnh báo** `< 75%`.",
+        ])
 
     # Stage Q / Joern & Code Reduction (Paper Section 4.3.1)
     if mode_entries:
@@ -447,6 +456,12 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                 f"{_fmt_num(sp.get('avg_orig_loc'))} | {_fmt_num(sp.get('avg_slice_loc'))} | "
                 f"{_fmt_pct(sp.get('line_reduction_pct'))} | {_fmt_pct(sp.get('char_reduction_pct'))} |"
             )
+        lines.extend([
+            "",
+            "> **Ngưỡng đánh giá (Stage Q/Joern & Nén Code):** `Stage Q OK`: **Tốt** `>= 95%` | **TB** `85–<95%` | **Cảnh báo** `< 85%` • "
+            "`Joern OK`: **Tốt** `>= 80%` (`0-path <= 20%`) | **TB** `65–<80%` | **Cảnh báo** `< 65%` • "
+            "`Giảm Dòng / Giảm Ký Tự`: **Tối ưu** `>= 60%` | **TB** `30–<60%` | **Cảnh báo** `< 30%` (ít nén) hoặc `> 95%` kèm Recall thấp.",
+        ])
 
     # Original vs Slice comparison (Paper Appendix C)
     comparisons = paper.get("comparisons") or []
@@ -473,6 +488,10 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                     f"{_fmt_pct(sl_m.get('accuracy'))} | {_fmt_pct(sl_m.get('f1'))} | "
                     f"{_fmt_pct(sp_m.get('line_reduction_pct'))} | `{item['stamp']}` |"
                 )
+        lines.extend([
+            "",
+            "> **Ngưỡng so sánh (`original` vs `slice`):** Độ lệch `|Δ Acc|` & `|Δ F1|`: **Đồng nhất/Tốt** `<= 3%` | **Chấp nhận** `>3–8%` | **Cảnh báo lệch lớn** `> 8%`.",
+        ])
         if mismatched_comps:
             lines.extend([
                 "",
@@ -494,6 +513,10 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                         f"{_fmt_pct(sub.get('accuracy'))} | {_fmt_pct(sub.get('f1'))} | "
                         f"{_fmt_pct(sub.get('precision'))} | {_fmt_pct(sub.get('recall'))} | {_fmt_pct(sub.get('fpr'))} |"
                     )
+            lines.extend([
+                "",
+                "> **Lưu ý Tập giao chung:** Khi tổng mẫu giữa `original` và `slice` khác nhau, chỉ đối chiếu trực tiếp qua `Acc/F1 (Chung)` ở bảng trên (ngưỡng `|Δ| <= 3%` Tốt | `>3–8%` TB | `> 8%` Cảnh báo).",
+            ])
 
     # CWE Breakdown (Paper Tables 4 & 8)
     cwe_src = paper.get("cwe_source_total") or {}
@@ -513,6 +536,11 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                 f"{_fmt_pct(st.get('accuracy'))} | {_fmt_pct(st.get('precision'))} | {_fmt_pct(st.get('recall'))} | {_fmt_pct(st.get('f1'))} | "
                 f"{_fmt_pct(sl_st.get('accuracy'))} | {_fmt_pct(sl_st.get('f1'))} |"
             )
+        lines.extend([
+            "",
+            "> **Ngưỡng đánh giá (Theo CWE):** `Acc/Prec/Recall/F1`: **Tốt** `>= 75%` | **TB** `55–<75%` | **Kém** `< 55%` • "
+            "`Cỡ mẫu (OK)`: **Đáng tin cậy** `>= 20` | **Tham khảo** `5–19` | **Quá ít** `< 5` (chỉ quan sát định tính).",
+        ])
 
     # Complexity stats (LOC, CC, Functions, Branches, Nesting)
     comp_items = [(ds_name, d_info["complexity"]) for ds_name, d_info in per_ds.items() if d_info.get("complexity")]
@@ -533,6 +561,14 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                 f"{st['functions']['mean']} | {st['branches']['mean']} | "
                 f"{st['nesting']['mean']} (max {st['nesting']['max']}) |"
             )
+        lines.extend([
+            "",
+            "> **Ngưỡng độ phức tạp Code:** `LOC TB`: `< 50` Ngắn | `50–150` TB | `> 150` Dài • "
+            "`CC TB`: `<= 10` Thấp | `>10–20` TB | `> 20` Cao • "
+            "`Funcs`: `<= 2` Đơn/hẹp hàm | `> 2` Liên hàm • "
+            "`Branches`: `<= 8` Ít | `>8–20` TB | `> 20` Dày • "
+            "`Nesting`: `mean <= 3, max <= 4` Nông | `mean > 4.5` hoặc `max >= 7` Sâu.",
+        ])
 
     # Threshold calibration (Paper Fig. 7 & Appendix D)
     cal_items = [
@@ -558,6 +594,11 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                     f"| {ds_name.upper()} | {lvl} | {p_r['gamma']} | {_fmt_pct(p_r.get('accuracy'))} | {_fmt_pct(p_r.get('f1'))} | "
                     f"{b_a['gamma']} | {_fmt_pct(b_a.get('accuracy'))} | {b_f['gamma']} | {_fmt_pct(b_f.get('f1'))} |"
                 )
+        lines.extend([
+            "",
+            "> **Ngưỡng hiệu chỉnh `γ`:** Độ lệch `|γ* - γ Paper|`: **Ổn định** `<= 0.10` | **Lệch vừa** `>0.10–0.25` | **Cảnh báo lệch mạnh** `> 0.25` • "
+            "Mức tăng `Best - @Paper`: `< 2%` (khớp tốt ngưỡng Paper) | `2–5%` (có dư địa chỉnh) | `> 5%` (nên hiệu chỉnh theo `γ*` nếu đủ mẫu).",
+        ])
 
     return lines
 
@@ -584,6 +625,10 @@ def _render_source_summary_md(heading: str, combined_m: dict, src_info_map: dict
         )
     out.extend([
         "",
+        "> **Ngưỡng đánh giá (Mức File):** `Prec / Recall / F1 / Acc`: **Tốt** `>= 75%` | **TB** `55–<75%` | **Kém** `< 55%` • "
+        "`FPR`: **Tốt** `<= 15%` | **TB** `>15–25%` | **Cảnh báo** `> 25%` • "
+        "`Coverage`: **Tốt** `>= 90%` | **TB** `75–<90%` | **Cảnh báo** `< 75%`.",
+        "",
         "### Confusion Matrix & Trạng Thái Từng Stage",
         "",
         "| Dataset | TP | FP | FN | TN | Stage Q | Stage Joern | Stage D | no_paths | q_error | joern_error | d_error |",
@@ -605,6 +650,12 @@ def _render_source_summary_md(heading: str, combined_m: dict, src_info_map: dict
             f"{d_s.get('completed_sources', 0)}/{d_s.get('total_sources', 0)} | "
             f"{sc.get('no_paths', 0)} | {sc.get('q_error', 0)} | {sc.get('joern_error', 0)} | {sc.get('d_error', 0)} |"
         )
+    out.extend([
+        "",
+        "> **Ngưỡng sức khỏe Pipeline:** `Stage Q OK`: **Tốt** `>= 95%` (`q_error <= 5%`) • "
+        "`Stage Joern OK`: **Tốt** `>= 80%` (`no_paths <= 20%`) | **Cảnh báo** `< 65%` • "
+        "`Stage D OK`: **Tốt** `>= 95%` (`d_error <= 5%`).",
+    ])
     return out
 
 
@@ -704,10 +755,11 @@ def _print_paper_tables(paper: dict) -> None:
         console = None
         has_rich = False
 
-    def _emit_table(title: str, cols: list[tuple[str, str]], rows: list[list[str]]) -> None:
+    def _emit_table(title: str, cols: list[tuple[str, str]], rows: list[list[str]], notes: list[str] | None = None) -> None:
         if not rows:
             return
         if has_rich and console is not None:
+            from rich.markup import escape as _esc
             tbl = Table(title=title, box=box.ROUNDED, header_style="bold cyan", padding=(0, 1))
             for idx, (col_name, align) in enumerate(cols):
                 tbl.add_column(col_name, justify=align, style="bold white" if idx == 0 else None, no_wrap=True)
@@ -715,12 +767,16 @@ def _print_paper_tables(paper: dict) -> None:
                 tbl.add_row(*r)
             console.print()
             console.print(tbl)
+            for line in (notes or []):
+                console.print(f"  [dim]{_esc(line)}[/]")
             return
         print(f"\n=== {title} ===")
         headers = [c[0] for c in cols]
         print(" | ".join(headers))
         for r in rows:
             print(" | ".join(r))
+        for line in (notes or []):
+            print(f"  - {line}")
 
     mode_entries = _iter_mode_paper_entries(paper)
     sl_by_mode = paper.get("slice_total_by_mode") or {}
@@ -750,6 +806,10 @@ def _print_paper_tables(paper: dict) -> None:
         [("Dataset", "left"), ("Mode", "center"), ("Prec", "right"), ("Recall", "right"), ("F1", "right"),
          ("Acc", "right"), ("FPR", "right"), ("OK/Tổng", "right"), ("Cov", "right")],
         sl_rows,
+        notes=[
+            "Ngưỡng (Mức Slice): Prec / Recall / F1 / Acc: Tốt >= 75% | TB 55–<75% | Kém < 55% (đọc Acc cùng F1 & FPR).",
+            "FPR: Tốt <= 15% | TB >15–25% | Cảnh báo > 25%  |  Cov (Slice): Tốt >= 90% | TB 75–<90% | Cảnh báo < 75%.",
+        ],
     )
 
     # 2. Query & Code Reduction (Paper Sec 4.3.1)
@@ -768,6 +828,10 @@ def _print_paper_tables(paper: dict) -> None:
         [("Dataset", "left"), ("Mode", "center"), ("Stage Q", "right"), ("Joern", "right"), ("Slices", "right"),
          ("LOC Gốc", "right"), ("LOC Sl", "right"), ("Giảm Dòng", "right"), ("Giảm Ký Tự", "right")],
         red_rows,
+        notes=[
+            "Ngưỡng Pipeline: Stage Q OK: Tốt >= 95% (e <= 5%) | TB 85–<95% | Cảnh báo < 85%  |  Joern OK: Tốt >= 80% (0p <= 20%) | TB 65–<80% | Cảnh báo < 65%.",
+            "Ngưỡng Nén Code (Giảm Dòng / Giảm Ký Tự): Tối ưu >= 60% (Paper ~70–90%) | TB 30–<60% | Cảnh báo < 30% (ít nén) hoặc > 95% kèm Recall thấp.",
+        ],
     )
 
     # 3. Original vs Slice comparison (if both exist for any dataset)
@@ -802,6 +866,9 @@ def _print_paper_tables(paper: dict) -> None:
         [("Dataset", "left"), ("Mode", "center"), ("File OK", "right"), ("Acc(File)", "right"), ("F1(File)", "right"),
          ("FPR(File)", "right"), ("Acc(Slice)", "right"), ("F1(Slice)", "right"), ("Giảm Dòng", "right")],
         cmp_rows,
+        notes=[
+            "Ngưỡng lệch |Δ Acc| & |Δ F1| (original vs slice): Đồng nhất/Tốt <= 3% | Chấp nhận >3–8% | Cảnh báo lệch lớn > 8% (xem bảng Tập giao chung nếu lệch mẫu).",
+        ],
     )
     if matched_rows:
         _emit_table(
@@ -809,6 +876,9 @@ def _print_paper_tables(paper: dict) -> None:
             [("Dataset", "left"), ("Mode", "center"), ("OK/Chung", "right"), ("Gốc (O vs S)", "center"),
              ("Prec", "right"), ("Recall", "right"), ("F1", "right"), ("Acc", "right"), ("FPR", "right")],
             matched_rows,
+            notes=[
+                "Chỉ kết luận so sánh khi đối chiếu trên tập giao chung này (ngưỡng |Δ| <= 3% Tốt | >3–8% TB | > 8% Cảnh báo).",
+            ],
         )
 
     # 4. CWE Breakdown (Paper Tables 4 & 8)
@@ -829,6 +899,9 @@ def _print_paper_tables(paper: dict) -> None:
         [("CWE", "left"), ("OK/Tổng", "right"), ("TP/FP/FN/TN", "center"), ("Acc(File)", "right"),
          ("Prec", "right"), ("Recall", "right"), ("F1(File)", "right"), ("Acc(Slice)", "right"), ("F1(Slice)", "right")],
         cwe_rows,
+        notes=[
+            "Ngưỡng (Theo CWE): Acc/Prec/Recall/F1: Tốt >= 75% | TB 55–<75% | Kém < 55%  |  Độ tin cậy theo cỡ mẫu OK: >= 20 Đáng tin | 5–19 Tham khảo | < 5 Quá ít mẫu.",
+        ],
     )
 
     # 5. Complexity stats (LOC, CC, Functions, Branches, Nesting)
@@ -849,6 +922,10 @@ def _print_paper_tables(paper: dict) -> None:
         [("Dataset", "left"), ("Mode", "center"), ("Files", "right"), ("LOC TB", "right"), ("CC TB", "right"),
          ("Funcs", "right"), ("Branches", "right"), ("Nesting", "right")],
         cx_rows,
+        notes=[
+            "Ngưỡng Complexity: LOC TB: < 50 Ngắn | 50–150 TB | > 150 Dài  •  CC TB: <= 10 Thấp | >10–20 TB | > 20 Cao  •  Funcs: <= 2 Đơn hàm | > 2 Liên hàm.",
+            "Branches TB: <= 8 Ít | >8–20 TB | > 20 Dày  •  Nesting: mean <= 3, max <= 4 Nông | mean > 4.5 hoặc max >= 7 Sâu (dễ bỏ sót guard/bounds check).",
+        ],
     )
 
     # 6. Threshold calibration (Paper Fig. 7 & Appendix D)
@@ -871,6 +948,10 @@ def _print_paper_tables(paper: dict) -> None:
         [("Dataset", "left"), ("Mode", "center"), ("Level", "center"), ("γ Paper", "right"), ("Acc@Paper", "right"),
          ("F1@Paper", "right"), ("γ* Acc", "right"), ("Best Acc", "right"), ("γ* F1", "right"), ("Best F1", "right")],
         cal_rows,
+        notes=[
+            "Ngưỡng (Khảo sát γ): Độ lệch |γ* - γ Paper|: Ổn định <= 0.10 | Lệch vừa >0.10–0.25 | Cảnh báo lệch phân phối mạnh > 0.25.",
+            "Mức cải thiện (Best - @Paper): < 2% (ngưỡng Paper đã gần tối ưu) | 2–5% (có dư địa tinh chỉnh) | > 5% (nên hiệu chỉnh sang γ* nếu cỡ mẫu đủ lớn).",
+        ],
     )
 
     sections = _paper_legend_sections()

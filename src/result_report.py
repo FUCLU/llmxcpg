@@ -67,6 +67,38 @@ def print_result_table(table):
             gaps = [f"{k}={sc[k]}" for k in ("no_paths", "q_error", "joern_error", "d_error") if sc.get(k)]
             gap_str = (" | Thiếu: " + ", ".join(gaps)) if gaps else ""
             notes.append(f"  - {label}: TP={cm.get('tp', 0)}, FP={cm.get('fp', 0)}, FN={cm.get('fn', 0)}, TN={cm.get('tn', 0)}{gap_str}")
+
+    def _grade_pct(val: float | None, good: float, mid: float, higher_is_better: bool = True) -> str:
+        if val is None:
+            return "N/A"
+        if higher_is_better:
+            if val >= good:
+                return f"{val:.2%} (Tốt)"
+            if val >= mid:
+                return f"{val:.2%} (TB)"
+            return f"{val:.2%} (Kém)"
+        if val <= good:
+            return f"{val:.2%} (Tốt)"
+        if val <= mid:
+            return f"{val:.2%} (TB)"
+        return f"{val:.2%} (Cảnh báo)"
+
+    verdict_row = next((r for r in table["rows"] if r["Dataset"] == "TOTAL (micro)"), table["rows"][-1] if table["rows"] else None)
+    verdict_line = ""
+    if verdict_row is not None:
+        v_lbl = "Tổng hợp" if verdict_row["Dataset"] == "TOTAL (micro)" else verdict_row["Dataset"]
+        verdict_line = (
+            f"Đánh giá nhanh ({v_lbl}): "
+            f"F1={_grade_pct(verdict_row.get('F1-Score'), 0.75, 0.55)} | "
+            f"Acc={_grade_pct(verdict_row.get('Accuracy'), 0.75, 0.55)} | "
+            f"FPR={_grade_pct(verdict_row.get('FPR'), 0.15, 0.25, higher_is_better=False)} | "
+            f"Cov={_grade_pct(verdict_row.get('Coverage'), 0.90, 0.75)}"
+        )
+    threshold_guide = [
+        "Ngưỡng đánh giá (Mức File): Prec / Recall / F1 / Acc: Tốt >= 75% | TB 55–<75% | Kém < 55% (đọc Acc cùng F1 & FPR khi tập lệch lớp).",
+        "  • FPR (báo nhầm file sạch): Tốt <= 15% | TB >15–25% | Cảnh báo > 25%.",
+        "  • Coverage (OK/Tổng): Tốt >= 90% | TB 75–<90% | Cảnh báo < 75% (mẫu lỗi/no_paths nhiều sẽ gây thiên lệch kết quả).",
+    ]
     try:
         from rich import box
         from rich.console import Console
@@ -84,6 +116,10 @@ def print_result_table(table):
             console.print(f"[dim]{line}[/]")
         status_color = "green" if table["status"] == "FINISHED" else "yellow"
         console.print(f"Trạng thái: [{status_color}]{table['status']}[/] | [dim]Metrics tính trên mẫu OK; mẫu lỗi/no_paths thể hiện qua Coverage.[/]")
+        if verdict_line:
+            console.print(f"[cyan]{verdict_line}[/]")
+        for g_line in threshold_guide:
+            console.print(f"[dim]{g_line}[/]")
         return
     except ImportError:
         pass
@@ -100,3 +136,7 @@ def print_result_table(table):
         print(line)
     print("Trạng thái:", table["status"])
     print("Metrics tính trên mẫu OK; mẫu lỗi/no_paths thể hiện qua Coverage.")
+    if verdict_line:
+        print(verdict_line)
+    for g_line in threshold_guide:
+        print(g_line)
