@@ -129,7 +129,7 @@ def get_git_identity_info(repo_dir: Path = ROOT, cfg: dict | None = None) -> dic
                 info["last_subject"],
             ) = parts
 
-    porcelain = _git_out(["status", "--porcelain"])
+    porcelain = _git_out(["status", "--porcelain", "-uall"])
     if porcelain:
         info["dirty_count"] = len([line for line in porcelain.splitlines() if line.strip()])
 
@@ -680,7 +680,7 @@ def _refresh_ahead_behind(git_bin: str, repo_dir: Path, status: dict) -> None:
     )
     status["tracking_sha"] = _out(["rev-parse", tracking_ref]) if tracking_ref else ""
 
-    porcelain = _out(["status", "--porcelain"])
+    porcelain = _out(["status", "--porcelain", "-uall"])
     dirty_files = [ln.strip() for ln in porcelain.splitlines() if ln.strip()] if porcelain else []
     status["dirty_files"] = dirty_files
     status["dirty_count"] = len(dirty_files)
@@ -1318,10 +1318,17 @@ def snapshot_cli_code_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]
 
 
 def snapshot_workspace_data_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]:
-    """Capture (mtime_ns, size) of tracked dataset JSONs, prompts, and template notebook."""
+    """Capture (mtime_ns, size) of tracked dataset JSONs, prompts, configs, and notebooks."""
     root = Path(repo_dir)
     tracked: list[Path] = []
-    for rel in ("notebooks/llmxcpg_full_pipeline.ipynb",):
+    for rel in (
+        ".gitignore",
+        "README.md",
+        "requirements.txt",
+        "config.example.json",
+        "notebooks/llmxcpg_full_pipeline.ipynb",
+        "notebooks/kernel-metadata.example.json",
+    ):
         p = root / rel
         if p.is_file():
             tracked.append(p)
@@ -1329,9 +1336,13 @@ def snapshot_workspace_data_files(repo_dir: Path = ROOT) -> dict[str, tuple[int,
         sub_dir = root / sub
         if sub_dir.is_dir():
             tracked.extend(p for p in sorted(sub_dir.glob("*.json")) if p.is_file())
-    prompts_dir = root / "prompts"
-    if prompts_dir.is_dir():
-        tracked.extend(p for p in sorted(prompts_dir.rglob("*")) if p.is_file())
+    for sub in ("prompts", "configs", "notebooks"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            for p in sorted(sub_dir.rglob("*")):
+                if p.is_file() and ".kaggle_build" not in p.parts and "__pycache__" not in p.parts:
+                    if not (sub == "notebooks" and p.name == "kernel-metadata.json"):
+                        tracked.append(p)
     snap: dict[str, tuple[int, int]] = {}
     for p in tracked:
         try:
@@ -1339,6 +1350,49 @@ def snapshot_workspace_data_files(repo_dir: Path = ROOT) -> dict[str, tuple[int,
             snap[p.relative_to(root).as_posix()] = (int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
         except OSError:
             continue
+    return snap
+
+
+def snapshot_git_pushable_changes(repo_dir: Path = ROOT) -> dict[str, tuple[str, int, int]]:
+    """Capture all non-ignored GitHub-pushable working tree changes via `git status --porcelain -uall`."""
+    root = Path(repo_dir)
+    git_bin = _find_git_bin()
+    if not git_bin or not (root / ".git").is_dir():
+        return {}
+    try:
+        res = subprocess.run(
+            [git_bin, "-C", str(root), "status", "--porcelain", "-uall"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3,
+        )
+        if res.returncode != 0:
+            return {}
+    except Exception:
+        return {}
+
+    snap: dict[str, tuple[str, int, int]] = {}
+    for raw_line in res.stdout.splitlines():
+        if len(raw_line) < 4:
+            continue
+        code = raw_line[:2]
+        rel = raw_line[3:].strip()
+        if " -> " in rel:
+            rel = rel.split(" -> ", 1)[1].strip()
+        rel = rel.strip('"').replace("\\", "/")
+        if not rel:
+            continue
+        full_p = root / rel
+        if full_p.is_file():
+            try:
+                st = full_p.stat()
+                snap[rel] = (code, int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
+            except OSError:
+                snap[rel] = (code, 0, 0)
+        else:
+            snap[rel] = (code, -1, -1)
     return snap
 
 
@@ -1428,6 +1482,36 @@ def _render_data_change_notice(changed_files: list[str]) -> None:
         pass
 
 
+def _render_git_dirty_notice(changed_entries: list[str]) -> None:
+    """Print notice when new or modified GitHub-pushable files are detected on disk."""
+    lines = [f"📤 Phát hiện {len(changed_entries)} file thay đổi sẵn sàng đẩy lên GitHub (chưa push):"]
+    for entry in changed_entries[:8]:
+        lines.append(f"    • {entry}")
+    if len(changed_entries) > 8:
+        lines.append(f"    ... và {len(changed_entries) - 8} file khác")
+    lines.append("Gõ '11' (sync) để kiểm tra remote & đẩy lên GitHub (gõ 'watch off' nếu muốn tắt).")
+
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        Console().print(Panel(
+            "\n".join(lines),
+            title="[bold yellow]Phát Hiện File Thay Đổi Sẵn Sàng Push GitHub[/]",
+            border_style="yellow",
+            box=box.ROUNDED,
+        ))
+    except ImportError:
+        print("\n=== PHÁT HIỆN FILE THAY ĐỔI SẴN SÀNG PUSH GITHUB ===")
+        for ln in lines:
+            print(f"  {ln}")
+    try:
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
 def _render_realtime_remote_notice(event: dict) -> None:
     """Render a compact notification box when a new remote push is detected."""
     title_text = f"🔔 Remote Có Cập Nhật Mới ({event['time']})"
@@ -1493,6 +1577,8 @@ class RemoteUpdateWatcher:
         self._code_reload_prompt_pending = False
         self._last_data_sig = snapshot_workspace_data_files(self.repo_dir)
         self._pending_data_files: list[str] = []
+        self._last_git_dirty_sig = snapshot_git_pushable_changes(self.repo_dir)
+        self._pending_git_dirty_files: list[str] = []
         if initial_status:
             self.set_baseline(initial_status)
 
@@ -1552,11 +1638,21 @@ class RemoteUpdateWatcher:
             self._thread.join(timeout=1.5)
 
     def refresh_data_baseline(self) -> None:
-        """Re-snapshot local dataset/bundle/notebook files (call after CLI modifies them itself)."""
+        """Re-snapshot local dataset/bundle/notebook files and Git working tree after CLI updates them."""
         cur = snapshot_workspace_data_files(self.repo_dir)
+        cur_git = snapshot_git_pushable_changes(self.repo_dir)
         with self._lock:
             self._last_data_sig = cur
             self._pending_data_files.clear()
+            self._last_git_dirty_sig = cur_git
+            self._pending_git_dirty_files.clear()
+
+    def refresh_git_dirty_baseline(self) -> None:
+        """Re-snapshot GitHub-pushable working tree changes after commit/push/sync."""
+        cur_git = snapshot_git_pushable_changes(self.repo_dir)
+        with self._lock:
+            self._last_git_dirty_sig = cur_git
+            self._pending_git_dirty_files.clear()
 
     def check_data_changes(self) -> list[str]:
         """Detect modified/added/removed dataset JSONs, bundle ZIP, prompts, or notebook."""
@@ -1578,10 +1674,37 @@ class RemoteUpdateWatcher:
             _render_data_change_notice(changed)
         return changed
 
+    def check_git_dirty_changes(self, suppress_paths: set[str] | None = None, repo_dir: Path | None = None) -> list[str]:
+        """Detect newly modified/added/deleted non-ignored Git files ready to push."""
+        cur = snapshot_git_pushable_changes(Path(repo_dir) if repo_dir is not None else self.repo_dir)
+        suppress = suppress_paths or set()
+        with self._lock:
+            prev = self._last_git_dirty_sig
+            newly_changed = []
+            for path in sorted(cur):
+                if cur.get(path) != prev.get(path) and path not in suppress:
+                    code = str(cur[path][0]).strip() or "M"
+                    tag = "+" if code == "??" else code
+                    newly_changed.append(f"[{tag}] {path}")
+            self._last_git_dirty_sig = cur
+            if not newly_changed:
+                return []
+            can_live_print = self._idle and self._live_print_ready
+            if can_live_print:
+                self._pending_git_dirty_files.clear()
+            else:
+                for entry in newly_changed:
+                    if entry not in self._pending_git_dirty_files:
+                        self._pending_git_dirty_files.append(entry)
+        if can_live_print:
+            _render_git_dirty_notice(newly_changed)
+        return newly_changed
+
     def check_now(self) -> dict | None:
         """Poll immediately and queue/return event if remote changed."""
-        self.check_code_changes()
-        self.check_data_changes()
+        code_ch = set(self.check_code_changes())
+        data_ch = set(self.check_data_changes())
+        self.check_git_dirty_changes(suppress_paths=code_ch | data_ch)
         return self._poll_once()
 
     def check_code_changes(self) -> list[str]:
@@ -1653,11 +1776,15 @@ class RemoteUpdateWatcher:
             self._pending_events.clear()
             data_files = list(self._pending_data_files)
             self._pending_data_files.clear()
+            git_dirty = list(self._pending_git_dirty_files)
+            self._pending_git_dirty_files.clear()
         for ev in events:
             _render_realtime_remote_notice(ev)
         if data_files:
             _render_data_change_notice(data_files)
-        return len(events) + (1 if data_files else 0)
+        if git_dirty:
+            _render_git_dirty_notice(git_dirty)
+        return len(events) + (1 if data_files else 0) + (1 if git_dirty else 0)
 
     @contextlib.contextmanager
     def idle_prompt(self, live_print_ready: bool = False):
@@ -1669,10 +1796,14 @@ class RemoteUpdateWatcher:
             self._pending_events.clear()
             data_now = list(self._pending_data_files)
             self._pending_data_files.clear()
+            git_dirty_now = list(self._pending_git_dirty_files)
+            self._pending_git_dirty_files.clear()
         for ev in flushed_now:
             _render_realtime_remote_notice(ev)
         if data_now:
             _render_data_change_notice(data_now)
+        if git_dirty_now:
+            _render_git_dirty_notice(git_dirty_now)
         try:
             yield
         finally:
@@ -1735,8 +1866,9 @@ class RemoteUpdateWatcher:
             if paused:
                 continue
             try:
-                self.check_code_changes()
-                self.check_data_changes()
+                code_ch = set(self.check_code_changes())
+                data_ch = set(self.check_data_changes())
+                self.check_git_dirty_changes(suppress_paths=code_ch | data_ch)
             except Exception:
                 pass
             now = time.monotonic()

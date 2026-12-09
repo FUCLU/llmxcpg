@@ -872,9 +872,9 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
             else "hàng đợi khi Enter / xong lệnh (cài 'prompt_toolkit' để hiện tức thì)"
         )
         if HAS_RICH and console is not None:
-            console.print(f"[dim]🔔 Realtime Watcher: ON (remote 20s/lần; code/data trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').[/]")
+            console.print(f"[dim]🔔 Realtime Watcher: ON (remote 20s/lần; code/data/Git trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').[/]")
         else:
-            print(f"🔔 Realtime Watcher: ON (remote 20s/lần; code/data trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').")
+            print(f"🔔 Realtime Watcher: ON (remote 20s/lần; code/data/Git trên máy 2.5s/lần; chế độ: {mode_note}; gõ 'watch').")
 
     restart_requested = False
     try:
@@ -989,6 +989,7 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                     watcher.set_baseline(st)
                     watcher.check_code_changes()
                     watcher.check_data_changes()
+                    watcher.refresh_git_dirty_baseline()
                     if watcher.offer_code_reload(default_restart=True, interactive=True):
                         restart_requested = True
                         break
