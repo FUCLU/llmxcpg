@@ -295,20 +295,53 @@ def render_flow_diagram() -> int:
         "• Luồng 2 (data_slice — data cắt sẵn): Bỏ qua Stage 1 & 2, nạp thẳng slice vào Stage 3 (D) ➔ Stage 4 (Export).",
         "• Mẫu bị q_error / no_paths / joern_error / d_error không ép thành No — tách riêng vào Coverage & unclassified_sources.csv.",
     ]
+    detail_sections = [
+        (
+            "1. Cơ chế gốc trong paper: Vì sao 1 file nguồn tạo ra nhiều slice?",
+            [
+                ("Tìm nhiều execution_paths", "LLMxCPG-Q sinh truy vấn CPGQL kết thúc bằng reachableByFlows; 1 file nguồn thường có 0, 1 hoặc nhiều luồng truyền dữ liệu khả nghi từ source ➔ sink."),
+                ("Cắt 1 slice cho mỗi path", "Ở Stage 2, mỗi path đều qua bước tìm interacters ➔ backward slicing ➔ mở rộng khối cú pháp (enhancer.py) để tạo thành 1 slice riêng (slice-0.c, slice-1.c, ...) cùng mang file_name của file gốc; 0 path ➔ no_paths."),
+                ("Vì sao file gốc ít hơn tổng slice", "Vì quan hệ 1 file ➔ nhiều lát cắt nên trong data/ có 173 file nguồn (PrimeVul 12, SVEN 41, ReposVul 120) nhưng tới 454 slice (80 + 254 + 120); riêng ReposVul ở data_slice giữ 1 slice/file (120/120)."),
+            ],
+            "bold bright_green",
+        ),
+        (
+            "2. Khác biệt ở bước đánh giá cuối (Paper vs Repo tái hiện)",
+            [
+                ("Mức Slice (Paper Tables 3, 5, 7)", "Trong bài báo, LLMxCPG-D chủ yếu được chấm trực tiếp trên từng lát cắt riêng lẻ (Per-Slice)."),
+                ("Mức File nguồn (max P(Yes))", "Khi chạy thực tế từ 1 file ➔ N slice ➔ D chấm từng slice, Stage 4 gom tất cả slice cùng file_name bằng max P(Yes) >= γ để ra 1 nhãn cuối cho cả file nguồn (chỉ cần ≥ 1 lát cắt nguy hiểm ➔ file là Yes), đồng thời vẫn giữ bảng Mức Slice để đối chiếu paper."),
+            ],
+            "bold bright_yellow",
+        ),
+    ]
     try:
         from rich import box
         from rich.console import Console
+        from rich.markup import escape as _esc
         from rich.panel import Panel
         console = Console()
         body = "\n".join(diagram_lines) + "\n\n[dim]" + "\n".join(notes) + "[/]"
         console.print()
         console.print(Panel(body, title="[bold cyan]SƠ ĐỒ LUỒNG DỮ LIỆU & PHÁT HIỆN LỖ HỔNG (LLMxCPG)[/]",
                             border_style="cyan", box=box.ROUNDED))
+        console.print()
+        console.print("[bold bright_white underline]GIẢI THÍCH CƠ CHẾ CẮT SLICE & GỘP KẾT QUẢ[/]")
+        for sec_title, items, sec_style in detail_sections:
+            console.print(f"\n[{sec_style}]{_esc(sec_title)}[/]")
+            for term, desc in items:
+                console.print(f"  [{sec_style}]•[/] [bold white]{_esc(term)}:[/] {_esc(desc)}")
+        console.print()
         return 0
     except ImportError:
         import re
         plain = [re.sub(r"\[/?[^\]]+\]", "", line) for line in diagram_lines]
         print("\n" + "\n".join(plain) + "\n\n" + "\n".join(notes) + "\n")
+        print("=== GIẢI THÍCH CƠ CHẾ CẮT SLICE & GỘP KẾT QUẢ ===")
+        for sec_title, items, _ in detail_sections:
+            print(f"\n{sec_title}")
+            for term, desc in items:
+                print(f"  • {term}: {desc}")
+        print()
         return 0
 
 
