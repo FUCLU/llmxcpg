@@ -23,14 +23,16 @@ def audit(root, code_dir=None):
         raw_path = folder / "data" / f"{name}_raw_test.json"
         raw, manifest, config = read(raw_path), read(folder / "test_input_manifest.json"), read(folder / "pipeline_config.json")
         assert sha(raw_path.read_bytes()) == manifest["raw_test_sha256"] == config["input_sha256"], name
-        assert sha((code_dir / "data" / f"{name}_test.json").read_bytes()) == manifest["reference_sha256"], name
-        assert len(rows) == len(raw)
+        ref_rel = manifest.get("reference_rel_path") or f"data/{name}_test.json"
+        assert sha((code_dir / ref_rel).read_bytes()) == manifest["reference_sha256"], name
+        selected_raw = raw[:config.get("limit")]
+        assert len(rows) == len(selected_raw)
         assert [{k: v for k, v in r.items() if k != "dataset"} for r in combined if r["dataset"] == name] == rows
         instruction = read(folder / "d_instruction.json")["instruction"]
         replaced = instruction.replace("Single word: VULNERABLE or BENIGN", "Single word: Yes (if code is VULNERABLE) or No (if code is BENIGN)")
         system = (code_dir / "prompts/detect_system_prompt.txt").read_text(encoding="utf-8")
         tokens, probabilities, counts, verified_slices = [], [], Counter(tp=0, fp=0, fn=0, tn=0), 0
-        for row, source in zip(rows, raw):
+        for row, source in zip(rows, selected_raw):
             assert row["file_name"] == source["file_name"] and int(row["true_label"]) == source["label"]
             assert row["code_sha256"] == sha(source["code"].encode("utf-8"))
             if row["status"] != "ok":
@@ -40,8 +42,12 @@ def audit(root, code_dir=None):
             slices, predictions = read(sample / "slices.json")["slices"], read(sample / "classification.json")["slices"]
             assert len(slices) == len(predictions)
             for sl, pred in zip(slices, predictions):
-                expected = "\n".join(source["code"].splitlines()[line - 1] for line in sl["context_lines"]) + "\n"
-                assert expected == sl["input"]
+                if sl.get("pre_sliced") or manifest.get("data_type") == "slice":
+                    expected = sl["input"]
+                    assert (sample / f"slice-{sl['path_index']}.c").read_text(encoding="utf-8") == expected
+                else:
+                    expected = "\n".join(source["code"].splitlines()[line - 1] for line in sl["context_lines"]) + "\n"
+                    assert expected == sl["input"]
                 assert sha(expected.encode("utf-8")) == sl["input_sha256"] == pred["input_sha256"]
                 assert pred["true_label"] == source["label"]
                 prompt = f"{system}\n\n## Instruction:\n{replaced}\n## Input:\n{expected}\n## Response:\n"

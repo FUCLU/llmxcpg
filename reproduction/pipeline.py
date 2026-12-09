@@ -475,25 +475,40 @@ def export_stage(samples, args, *, quiet=False):
     metrics["all_sources_attempted"] = metrics["attempted_source_samples"] == len(samples)
     metrics["processing_completed"] = all(row["status"] in ("ok", "no_paths", "q_error", "joern_error", "d_error") for row in rows)
     metrics["unclassified_source_samples"] = len(samples) - metrics["classified_source_samples"]
+    test_manifest_path = args.run_dir / "test_input_manifest.json"
+    test_manifest = read_json(test_manifest_path) if test_manifest_path.is_file() else None
+    data_type = (test_manifest or {}).get("data_type", "original")
     stages = {}
     for stage, name in (("q", "queries.json"), ("joern", "slices.json"), ("d", "classification.json")):
         complete = sum((artifact_dir(args.run_dir, sample) / name).is_file() for sample in samples)
         errors = sum((artifact_dir(args.run_dir, sample) / f"{stage}_error.json").is_file()
                      and not (artifact_dir(args.run_dir, sample) / name).is_file() for sample in samples)
-        stages[stage] = {"completed_sources": complete, "error_sources": errors, "total_sources": len(samples)}
+        entry = {"completed_sources": complete, "error_sources": errors, "total_sources": len(samples)}
+        if data_type == "slice" and stage == "q":
+            entry["skipped"] = True
+        if data_type == "slice" and stage == "joern":
+            entry["pre_sliced"] = True
+        stages[stage] = entry
+    metrics["data_type"] = data_type
     metrics["pipeline_stages"] = stages
-    metrics["full_pipeline_completed"] = (metrics["all_sources_classified"]
-                                          and all(stage["completed_sources"] == len(samples) for stage in stages.values()))
+    if data_type == "slice":
+        metrics["full_pipeline_completed"] = (
+            metrics["all_sources_classified"]
+            and stages["d"]["completed_sources"] == len(samples)
+        )
+    else:
+        metrics["full_pipeline_completed"] = (
+            metrics["all_sources_classified"]
+            and all(stage["completed_sources"] == len(samples) for stage in stages.values())
+        )
     metrics["generated_slices"] = sum(len(read_json(artifact_dir(args.run_dir, sample) / "slices.json")["slices"])
                                       for sample in samples if (artifact_dir(args.run_dir, sample) / "slices.json").is_file())
     metrics["classified_slices"] = len(slice_rows)
-    test_manifest_path = args.run_dir / "test_input_manifest.json"
-    if test_manifest_path.is_file():
-        test_manifest = read_json(test_manifest_path)
+    if test_manifest is not None:
         metrics.update(data_split="test", test_dataset=test_manifest["dataset"],
                        prepared_test_records=test_manifest["prepared_test_records"],
                        mapped_test_source_programs=test_manifest["mapped_test_source_programs"],
-                       evaluation_unit="source program, not prepared slice")
+                       evaluation_unit=test_manifest.get("evaluation_unit", "source program, not prepared slice"))
     write_json(args.run_dir / "metrics.json", metrics)
     write_json(args.run_dir / "slice_predictions.json", slice_rows)
     stream = io.StringIO(newline="")
@@ -558,15 +573,21 @@ def _main(argv=None, *, lock_fd=None):
     template_path = args.run_dir / "d_instruction.json"
     if not template_path.exists():
         template_path = ROOT / "data/d_instruction.json"
-    instruction = (read_json(template_path)["instruction"] if template_path.exists()
-                   else read_json(ROOT / "data/primevul_test.json")[0]["instruction"])
+    if template_path.exists():
+        instruction = read_json(template_path)["instruction"]
+    else:
+        from reproduction.evaluation_data import default_d_instruction
+        instruction = default_d_instruction(ROOT / "data")
     configuration["d_instruction_sha256"] = digest(instruction.encode("utf-8"))
     args.run_dir.mkdir(parents=True, exist_ok=True)
     test_manifest_path = args.run_dir / "test_input_manifest.json"
+    data_type = "original"
     if test_manifest_path.is_file():
         test_manifest = read_json(test_manifest_path)
         if test_manifest["scope"] != "full_pipeline_test_only" or test_manifest["raw_test_sha256"] != input_info["input_sha256"]:
             raise ValueError("Test manifest does not match this original-source input; refusing mixed evaluation data.")
+        data_type = test_manifest.get("data_type", "original")
+        configuration["data_type"] = data_type
         configuration["data_split"] = "test"
         configuration["test_input_manifest_sha256"] = digest(test_manifest_path.read_bytes())
     config_path = args.run_dir / "pipeline_config.json"
@@ -580,15 +601,18 @@ def _main(argv=None, *, lock_fd=None):
         suffix = suffix if suffix in (".c", ".cc", ".cpp", ".cxx") else ".c"
         atomic_bytes(folder / "source" / ("input" + suffix), sample["code"].encode("utf-8"))
         write_json(folder / "source_metadata.json", {key: value for key, value in sample.items() if key != "code"})
+    if data_type == "slice" and args.stage in ("q", "joern"):
+        raise ValueError("Data cắt (data_slice) chỉ chạy từ Stage 3 (d) trở về sau; không hỗ trợ --stage q hoặc --stage joern.")
     if args.stage == "all":
         original = list(argv if argv is not None else sys.argv[1:])
         if "--stage" in original:
             index = original.index("--stage")
             del original[index:index + 2]
         failure = None
-        state = {"scope": "full_pipeline", "training": False, "stages": {}}
+        state = {"scope": "full_pipeline", "data_type": data_type, "training": False, "stages": {}}
+        stage_order = ("d",) if data_type == "slice" else ("q", "joern", "d")
         try:
-            for stage in ("q", "joern", "d"):
+            for stage in stage_order:
                 print(f"[Stage {stage.upper()}]", flush=True)
                 state["current_stage"] = stage
                 state["stages"][stage] = {"status": "running"}

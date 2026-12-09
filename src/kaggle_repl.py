@@ -16,16 +16,20 @@ try:
 except ImportError:
     HAS_RICH = False
 
+from reproduction.evaluation_data import (
+    ALLOWED_STAGES_BY_DATA_TYPE, DATA_TYPES, DEFAULT_STAGES_BY_DATA_TYPE,
+    available_data_types, discover_data_catalog, validate_data_selection,
+)
 from src.env_deps import check_and_offer_dependencies
 from src.git_identity import (
     RemoteUpdateWatcher, auto_sync_github, capture_cli_launch_command, check_remote_updates,
     create_prompt_session, get_git_identity_info, handle_watch_command, manage_git_identity,
-    prompt_with_remote_watcher, restart_cli_process, sync_github_repo,
+    prompt_with_remote_watcher, restart_cli_process, snapshot_cli_code_files, sync_github_repo,
 )
 from src.inspect_artifacts import diagnose_resume_state, inspect_run_samples
 from src.kaggle_bridge import (
-    ROOT, VALID_DATASETS, VALID_STAGES, current_notebook_target, get_auto_sync_github, load_config,
-    resolve_kernel, setup_auth, update_auto_sync_github, update_kaggle_config,
+    ROOT, VALID_DATASETS, VALID_STAGES, configure_notebook, current_notebook_target, get_auto_sync_github,
+    load_config, resolve_kernel, setup_auth, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 from src.results_manager import clean_results, discover_runs, list_runs_table, print_combined_report, sync_results_state
@@ -55,13 +59,14 @@ def _latest_summary_line(results_dir: Path) -> str:
             cov_str = f"{m.get('classified_coverage', 0):.1%}"
             f1 = m.get("f1")
             f1_str = f"{f1:.1%}" if f1 is not None else "N/A"
-            return f"{ds}  |  Coverage {cov_str}  |  F1 {f1_str}  |  FPR {fpr_str}"
+            dt = m.get("data_type") or latest.get("data_type") or "original"
+            return f"{ds} ({dt})  |  Coverage {cov_str}  |  F1 {f1_str}  |  FPR {fpr_str}"
         return "Chưa có (bấm '4a' hoặc '6' để chạy trên Kaggle)"
     except (OSError, ValueError):
         return "Chưa đọc được"
 
 
-def _next_step_hint(results_dir: Path, has_auth: bool) -> tuple[str, str]:
+def _next_step_hint(results_dir: Path, has_auth: bool, data_type: str = "original") -> tuple[str, str]:
     """Return (title, message) telling the user exactly what stage/action to run next."""
     if not has_auth:
         return (
@@ -70,17 +75,38 @@ def _next_step_hint(results_dir: Path, has_auth: bool) -> tuple[str, str]:
         )
     diag = diagnose_resume_state(results_dir)
     if not diag.get("has_run"):
+        if data_type == "slice":
+            return (
+                "Sẵn sàng chạy Data cắt (data_slice)",
+                "Đang chọn [bold yellow]data_slice[/] (đã cắt sẵn, bỏ qua Stage 1 & 2). "
+                "Bấm [bold yellow]4c[/] (chạy [bold]Stage 3: D[/]) hoặc [bold yellow]6[/] ([bold]run-all[/]: D ➔ Export) — hoặc bấm [bold cyan]d[/] để đổi sang data_original.",
+            )
         return (
-            "Sẵn sàng bắt đầu Pipeline",
-            "Chưa có lượt chạy nào trên máy. Bấm [bold yellow]4a[/] (chỉ chạy [bold]Stage 1: Q[/]) "
-            "hoặc [bold yellow]6[/] ([bold]run-all[/]: chạy liền Q ➔ Joern ➔ D ➔ Export).",
+            "Sẵn sàng bắt đầu Pipeline (data_original)",
+            "Đang chọn [bold yellow]data_original[/] (chạy từ đầu đến cuối). Bấm [bold yellow]4a[/] (chỉ chạy [bold]Stage 1: Q[/]) "
+            "hoặc [bold yellow]6[/] ([bold]run-all[/]: chạy liền Q ➔ Joern ➔ D ➔ Export) — hoặc bấm [bold cyan]d[/] để đổi sang data_slice.",
         )
     pending = diag.get("pending_stages") or []
+    run_dt = diag.get("data_type", "original")
     if diag.get("completed_all"):
         return (
-            "✔ Pipeline đã hoàn tất cả 4 Stage",
-            "Tất cả mẫu đã được phân loại. Bấm [bold yellow]7[/] ([bold]report[/]) để xem bảng điểm, "
-            "[bold yellow]8[/] ([bold]inspect[/]) để soi Query/Slice/Logits, hoặc [bold yellow]6[/] để chạy tập khác.",
+            "✔ Pipeline đã hoàn tất",
+            "Tất cả mẫu của lượt gần nhất đã được phân loại. Bấm [bold yellow]7[/] ([bold]report[/]) để xem bảng điểm, "
+            "[bold yellow]8[/] ([bold]inspect[/]) để soi chi tiết, hoặc [bold yellow]6[/] để chạy tập/chế độ khác.",
+        )
+    if run_dt != data_type:
+        if data_type == "slice":
+            return (
+                "Đang ở data_slice (lượt cũ là data_original)",
+                f"Lượt gần nhất dùng [bold]data_{run_dt}[/] ({diag['reason']}).\n"
+                "Bấm [bold yellow]4c[/] / [bold yellow]6[/] để chạy [bold]data_slice[/] (chỉ Stage D), "
+                "bấm [bold green]r[/] ([bold]resume[/]) để chạy tiếp lượt cũ, hoặc [bold cyan]d[/] để đổi lại data_original.",
+            )
+        return (
+            "Đang ở data_original (lượt cũ là data_slice)",
+            f"Lượt gần nhất dùng [bold]data_{run_dt}[/] ({diag['reason']}).\n"
+            "Bấm [bold yellow]4a[/] / [bold yellow]6[/] để chạy [bold]data_original[/], "
+            "hoặc [bold green]r[/] ([bold]resume[/]) để chạy tiếp lượt data_slice cũ.",
         )
     if pending == ["joern", "d"]:
         return (
@@ -90,9 +116,9 @@ def _next_step_hint(results_dir: Path, has_auth: bool) -> tuple[str, str]:
         )
     if pending == ["d"]:
         return (
-            "Tiếp nối: Đã xong Stage 2 (Joern) ➔ Chờ Stage 3 (D)",
+            "Tiếp nối: Chờ Stage 3 (D)",
             f"{diag['reason']}\nBấm [bold yellow]4c[/] (chạy [bold]Stage 3: D[/]) "
-            "hoặc [bold green]r[/] ([bold]resume[/]) để chấm điểm các slice đã cắt.",
+            "hoặc [bold green]r[/] ([bold]resume[/]) để chấm điểm các slice.",
         )
     return (
         "Phát hiện lượt chạy còn dở / có lỗi",
@@ -109,11 +135,18 @@ def _status_summary(results_dir: Path) -> dict:
     bundle = str(cfg.get("bundle_dataset", "")).strip()
     ckpt = str(cfg.get("checkpoint_dataset", "")).strip()
     nb_target = current_notebook_target()
+    catalog = discover_data_catalog(ROOT / "data")
+    data_type = nb_target.get("data_type", "original")
+    if not catalog.get(data_type, {}).get("exists"):
+        avail_dt = available_data_types(ROOT / "data")
+        if avail_dt:
+            data_type = avail_dt[0]
+    cat_entry = catalog.get(data_type, catalog["original"])
     ds_list = nb_target["datasets"]
     ds_text = ", ".join(ds_list) if ds_list else "Chưa chọn"
-    if len(ds_list) == 4:
-        ds_text = "Cả 4 tập (sven, reposvul, formai, primevul)"
-    st_text = " → ".join(s.upper() for s in (nb_target.get("stages") or VALID_STAGES))
+    if ds_list and len(ds_list) == len(cat_entry["dataset_order"]) and len(ds_list) > 1:
+        ds_text = f"Tất cả {len(ds_list)} tập ({', '.join(ds_list)})"
+    st_text = " → ".join(s.upper() for s in (nb_target.get("stages") or cat_entry["default_stages"]))
     if nb_target.get("limit"):
         st_text += f"  (limit={nb_target['limit']})"
     if nb_target.get("auto_resume"):
@@ -122,7 +155,10 @@ def _status_summary(results_dir: Path) -> dict:
     try:
         from build_bundle import check_bundle
         b_info = check_bundle()
-        bundle_sync_text = "Đồng bộ ✔" if b_info["workspace_in_sync"] else "Cần đóng gói lại (bấm 1)"
+        if not b_info.get("exists"):
+            bundle_sync_text = "Chưa đóng gói ZIP (gõ build)"
+        else:
+            bundle_sync_text = "Đồng bộ ✔" if b_info["workspace_in_sync"] else "Cần đóng gói lại (gõ build)"
     except Exception:
         pass
     has_auth = bool(user and not user.startswith("YOUR_") and key and not key.startswith("YOUR_"))
@@ -135,6 +171,8 @@ def _status_summary(results_dir: Path) -> dict:
         "bundle": bundle if bundle and not bundle.startswith("YOUR_") else "Tự tạo theo tài khoản",
         "bundle_sync": bundle_sync_text,
         "checkpoint": ckpt if ckpt and not ckpt.startswith("YOUR_") else "Tắt",
+        "data_type": data_type,
+        "catalog": catalog,
         "target_datasets": ds_text,
         "target_stages": st_text,
         "latest_summary": _latest_summary_line(results_dir),
@@ -153,19 +191,27 @@ def _render_dashboard(console, results_dir: Path) -> None:
         id_plain = "Không phải Git repo"
         commit_plain = "-"
 
-    hint_title, hint_body = _next_step_hint(results_dir, info["has_auth"])
+    data_type = info["data_type"]
+    catalog = info["catalog"]
+    hint_title, hint_body = _next_step_hint(results_dir, info["has_auth"], data_type=data_type)
 
     if not HAS_RICH:
         print("\n[LLMxCPG — Bảng điều khiển]")
         print(f"Kaggle     : {info['username']} ({info['key_masked']}) | Notebook: {info['kernel']}")
+        print(f"Loại Data  : {catalog[data_type]['folder']} ({catalog[data_type]['label']})")
         print(f"Mục tiêu   : {info['target_datasets']} | Stage: {info['target_stages']}")
         print(f"Gói ZIP    : {info['bundle_sync']}")
         print(f"Commit ID  : {id_plain} | Gần nhất: {commit_plain}")
         print(f"Kết quả    : {info['latest_summary']}")
         print(f"Gợi ý      : {hint_title} -> {hint_body}")
+        stage_line = (
+            "2. CHẠY PIPELINE KAGGLE   : d=đổi data, 4a=stage-q, 4b=stage-joern, 4c=stage-d, 5=pull, 6=run-all, r=resume\n"
+            if data_type == "original"
+            else "2. CHẠY PIPELINE KAGGLE   : d=đổi data, 4c=stage-d, 5=pull, 6=run-all(D->Export), r=resume [4a/4b khóa ở data_slice]\n"
+        )
         print("1. THIẾT LẬP & MÔI TRƯỜNG : 1=config, 2=status, 3=deps, f=flow\n"
-              "2. CHẠY PIPELINE KAGGLE   : 4a=stage-q, 4b=stage-joern, 4c=stage-d, 5=pull, 6=run-all, r=resume\n"
-              "3. BÁO CÁO & KIỂM TRA     : 7=report, 8=inspect, 9=trace/audit\n"
+              + stage_line
+              + "3. BÁO CÁO & KIỂM TRA     : 7=report, 8=inspect, 9=trace/audit\n"
               "4. GIT & ĐỒNG BỘ GITHUB   : 10=identity, 11=sync, remote, watch\n"
               "5. DỌN DẸP & ĐẶT LẠI      : 12=clean, 13=reset | Tiện ích: build, runs, menu, clear, help, 0=exit")
         return
@@ -176,6 +222,15 @@ def _render_dashboard(console, results_dir: Path) -> None:
     auth_str = f"{info['username']}  ({info['key_masked']})" if info["has_auth"] else "[yellow]Chưa đăng nhập — bấm '1' (config) để thiết lập[/]"
     status_table.add_row("Tài khoản Kaggle:", auth_str)
     status_table.add_row("Notebook chạy:", info["kernel"])
+    dt_badge = "[bold green]data_original[/] [dim](Q ➔ Joern ➔ D ➔ Export)[/]" if data_type == "original" else "[bold yellow]data_slice[/] [dim](chỉ Stage 3 D ➔ Export)[/]"
+    status_table.add_row("Chế độ dữ liệu:", f"{dt_badge}  [dim](bấm 'd' để đổi)[/]")
+    avail_notes = []
+    for dt_k in ("original", "slice"):
+        ce = catalog[dt_k]
+        if ce["exists"]:
+            avail_notes.append(f"{ce['folder']}: {', '.join(ce['dataset_order'])} ({ce['total_records']} mẫu)")
+    if avail_notes:
+        status_table.add_row("Thư mục data/:", " | ".join(avail_notes))
     status_table.add_row("Tập TEST / Stage:", f"{info['target_datasets']}  |  [green]{info['target_stages']}[/]")
     status_table.add_row("Gói dữ liệu ZIP:", f"{info['bundle_sync']}  [dim](Input: {info['bundle']})[/]")
     if git_id["is_git_repo"]:
@@ -191,25 +246,46 @@ def _render_dashboard(console, results_dir: Path) -> None:
     sync_tag = "[green]ON[/] [dim](sau build/push/pull/report)[/]" if info["auto_sync"] else "[yellow]OFF[/]"
     status_table.add_row("Auto-Sync GitHub:", sync_tag)
     status_table.add_row("Kết quả gần nhất:", info["latest_summary"])
+    subtitle_txt = (
+        "[dim]data_original: Stage 1 (Q) ➔ Stage 2 (Joern) ➔ Stage 3 (D) ➔ Stage 4 (Export)[/]"
+        if data_type == "original"
+        else "[dim]data_slice: Stage 3 (D) ➔ Stage 4 (Export)  |  Bỏ qua Stage 1 & 2[/]"
+    )
     console.print(Panel(status_table, title="[bold green]LLMxCPG — Bảng điều khiển Kaggle[/]",
-                        subtitle="[dim]Stage 1 (Q) ➔ Stage 2 (Joern) ➔ Stage 3 (D) ➔ Stage 4 (FPR & Coverage)[/]",
+                        subtitle=subtitle_txt,
                         border_style="cyan", box=box.ROUNDED))
 
     console.print(Panel(hint_body, title=f"[bold yellow]{hint_title}[/]", border_style="yellow", box=box.ROUNDED))
 
+    if data_type == "original":
+        stage_menu = (
+            "  [bold yellow]d[/]  hoặc [bold white]data[/]        : Đổi loại dữ liệu ([green]data_original[/] ↔ [yellow]data_slice[/])\n"
+            "  [bold yellow]4a[/] hoặc [bold white]stage-q[/]     : [Stage 1] Văn bản nguồn (.c/.cpp) ➔ LLMxCPG-Q sinh CPGQL\n"
+            "  [bold yellow]4b[/] hoặc [bold white]stage-joern[/] : [Stage 2] Nguồn + CPGQL ➔ Joern dựng CPG & cắt Slice\n"
+            "  [bold yellow]4c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Từng Slice ➔ LLMxCPG-D chấm logits No/Yes\n"
+            "  [bold yellow]5[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả Kaggle về máy (gộp max P theo file)\n"
+            "  [bold yellow]6[/]  hoặc [bold white]run-all[/]     : Chạy liền mạch Q ➔ Joern ➔ D ➔ Export trên Kaggle\n"
+            "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Chẩn đoán stage còn dở & đẩy chạy tiếp (AUTO_RESUME)\n\n"
+        )
+    else:
+        stage_menu = (
+            "  [bold yellow]d[/]  hoặc [bold white]data[/]        : Đổi loại dữ liệu ([yellow]data_slice[/] ↔ [green]data_original[/])\n"
+            "  [dim]4a / stage-q           : [Khóa ở data_slice — đã cắt sẵn, không chạy Stage 1 Q][/]\n"
+            "  [dim]4b / stage-joern       : [Khóa ở data_slice — đã cắt sẵn, không chạy Stage 2 Joern][/]\n"
+            "  [bold yellow]4c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Đọc thẳng Slice trong data_slice ➔ LLMxCPG-D chấm Yes/No\n"
+            "  [bold yellow]5[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả Kaggle về máy (gộp max P theo file)\n"
+            "  [bold yellow]6[/]  hoặc [bold white]run-all[/]     : Chạy trọn luồng data_slice: Stage 3 (D) ➔ Stage 4 (Export)\n"
+            "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Chẩn đoán tiến độ Stage D & đẩy chạy tiếp (AUTO_RESUME)\n\n"
+        )
+
     menu_text = (
         "[bold cyan]1. THIẾT LẬP & MÔI TRƯỜNG[/]\n"
         "  [bold yellow]1[/]  hoặc [bold white]config[/]      : Đăng nhập Kaggle, đổi Kernel/Dataset, build ZIP & Reset\n"
-        "  [bold yellow]2[/]  hoặc [bold white]status[/]      : Dashboard tổng quan (Môi trường, Git, 4 Stage, Kết quả)\n"
+        "  [bold yellow]2[/]  hoặc [bold white]status[/]      : Dashboard tổng quan (Môi trường, Git, Data, Stage, Kết quả)\n"
         "  [bold yellow]3[/]  hoặc [bold white]deps[/]        : Kiểm tra thư viện Python / Git còn thiếu & tự động cài\n"
-        "  [bold yellow]f[/]  hoặc [bold white]flow[/]        : Sơ đồ luồng dữ liệu LLMxCPG (đầu vào/ra từng Stage)\n\n"
+        "  [bold yellow]f[/]  hoặc [bold white]flow[/]        : Sơ đồ luồng dữ liệu LLMxCPG (data_original & data_slice)\n\n"
         "[bold cyan]2. CHẠY PIPELINE TRÊN KAGGLE[/]\n"
-        "  [bold yellow]4a[/] hoặc [bold white]stage-q[/]     : [Stage 1] Văn bản nguồn (.c/.cpp) ➔ LLMxCPG-Q sinh CPGQL\n"
-        "  [bold yellow]4b[/] hoặc [bold white]stage-joern[/] : [Stage 2] Nguồn + CPGQL ➔ Joern dựng CPG & cắt Slice\n"
-        "  [bold yellow]4c[/] hoặc [bold white]stage-d[/]     : [Stage 3] Từng Slice ➔ LLMxCPG-D chấm logits No/Yes\n"
-        "  [bold yellow]5[/]  hoặc [bold white]pull[/]        : [Stage 4] Kéo kết quả Kaggle về máy (gộp max P theo file)\n"
-        "  [bold yellow]6[/]  hoặc [bold white]run-all[/]     : Chạy liền mạch Q ➔ Joern ➔ D ➔ Export trên Kaggle\n"
-        "  [bold yellow]r[/]  hoặc [bold white]resume[/]      : Chẩn đoán stage còn dở & đẩy chạy tiếp (AUTO_RESUME)\n\n"
+        + stage_menu +
         "[bold cyan]3. BÁO CÁO & KIỂM TRA KẾT QUẢ[/]\n"
         "  [bold yellow]7[/]  hoặc [bold white]report[/]      : Bảng Precision / Recall / F1 / FPR / Coverage & xuất MD\n"
         "  [bold yellow]8[/]  hoặc [bold white]inspect[/]     : Soi chi tiết Code gốc, Query (Q), Slice (Joern), Logits (D)\n"
@@ -226,27 +302,45 @@ def _render_dashboard(console, results_dir: Path) -> None:
     )
     console.print(Panel(
         menu_text,
-        title="[bold cyan]Menu Điều Khiển (Chọn 1-13, f, 4a-4c, r hoặc gõ tên lệnh)[/]",
+        title="[bold cyan]Menu Điều Khiển (Chọn 1-13, d, f, 4a-4c, r hoặc gõ tên lệnh)[/]",
         box=box.ROUNDED,
         border_style="cyan",
     ))
 
 
-def _render_dataset_picker(console) -> None:
+def _render_dataset_picker(console, data_type: str) -> dict:
+    catalog = discover_data_catalog(ROOT / "data")
+    entry = catalog[data_type]
+    order = entry["dataset_order"]
+    if not order:
+        raise FileNotFoundError(f"Không có file dataset nào trong data/{entry['folder']}/")
+    all_key = str(len(order) + 1)
     if not HAS_RICH:
-        print("Chọn dataset: 1=primevul (12), 2=sven (41), 3=formai (96), 4=reposvul (120), 5=cả 4 tập")
-        return
-    ds_table = Table(title="Chọn Tập Dataset Chạy Trên Kaggle", box=box.ROUNDED, header_style="bold cyan")
+        items = [
+            f"{i}={ds} ({entry['datasets'][ds]['unique_sources']} src / {entry['datasets'][ds]['records']} rec)"
+            for i, ds in enumerate(order, 1)
+        ]
+        if len(order) > 1:
+            items.append(f"{all_key}=tất cả ({entry['total_unique_sources']} src / {entry['total_records']} rec)")
+        print(f"Chọn dataset trong data/{entry['folder']}/: " + ", ".join(items))
+        return entry
+    ds_table = Table(
+        title=f"Chọn Tập Dataset Trong data/{entry['folder']}/ ({'Data gốc' if data_type == 'original' else 'Data cắt sẵn'})",
+        box=box.ROUNDED,
+        header_style="bold cyan",
+    )
     ds_table.add_column("Phím", style="bold yellow", width=6, justify="center")
     ds_table.add_column("Dataset", style="bold white")
-    ds_table.add_column("Số nguồn", justify="right", style="green")
-    ds_table.add_column("Ghi chú", style="dim")
-    ds_table.add_row("1", "primevul", "12", "Nhẹ nhất — khuyên chạy thử đầu tiên")
-    ds_table.add_row("2", "sven", "41", "Function-level unseen")
-    ds_table.add_row("3", "formai", "96", "Synthesized C programs")
-    ds_table.add_row("4", "reposvul", "120", "Project-level (file dài, nặng nhất)")
-    ds_table.add_row("5", "Cả 4 tập", "269", "Chạy tuần tự cả 4 bộ TEST")
+    ds_table.add_column("File nguồn", justify="right", style="green")
+    ds_table.add_column("Bản ghi / Slice", justify="right", style="cyan")
+    ds_table.add_column("Tên file", style="dim")
+    for idx, ds_name in enumerate(order, 1):
+        spec = entry["datasets"][ds_name]
+        ds_table.add_row(str(idx), ds_name, str(spec["unique_sources"]), str(spec["records"]), spec["file_name"])
+    if len(order) > 1:
+        ds_table.add_row(all_key, f"Tất cả ({len(order)} tập)", str(entry["total_unique_sources"]), str(entry["total_records"]), f"Chạy tuần tự trong {entry['folder']}")
     console.print(ds_table)
+    return entry
 
 
 def _ask(prompt_text: str, default: str = "", secret: bool = False) -> str:
@@ -285,11 +379,12 @@ def _show_help(console) -> None:
         (
             "2. Chạy Pipeline trên Kaggle",
             [
-                ("4a", "stage-q", "Stage 1: LLMxCPG-Q sinh / sửa truy vấn CPGQL"),
-                ("4b", "stage-joern", "Stage 2: Joern dựng CPG và cắt Backward Slice"),
-                ("4c", "stage-d", "Stage 3: LLMxCPG-D chấm xác suất & nhãn theo γ"),
+                ("d", "data", "Đổi chế độ thư mục data (data_original ↔ data_slice)"),
+                ("4a", "stage-q", "Stage 1: LLMxCPG-Q sinh / sửa truy vấn CPGQL [chỉ data_original]"),
+                ("4b", "stage-joern", "Stage 2: Joern dựng CPG và cắt Backward Slice [chỉ data_original]"),
+                ("4c", "stage-d", "Stage 3: LLMxCPG-D chấm xác suất & nhãn theo γ [original & slice]"),
                 ("5", "pull", "Stage 4: Theo dõi Kaggle hoặc nhập _export.zip về máy"),
-                ("6", "run-all", "Chạy liền mạch Q ➔ Joern ➔ D ➔ Export (hỗ trợ Limit)"),
+                ("6", "run-all", "Chạy trọn luồng theo loại data (original: Q➔J➔D; slice: D)"),
                 ("r", "resume", "Chẩn đoán stage còn dở, bật AUTO_RESUME và chạy tiếp"),
             ],
         ),
@@ -386,7 +481,7 @@ def _confirm_dataset_switch(console, results_dir: Path, new_datasets: list[str],
 
     lines: list[str] = []
     if other_incomplete:
-        lines.append("[bold yellow]Phát hiện lượt chạy trước đó của dataset khác vẫn CHƯA XONG đủ 3 stage:[/]")
+        lines.append("[bold yellow]Phát hiện lượt chạy trước đó của dataset khác vẫn CHƯA HOÀN TẤT:[/]")
         for r in other_incomplete[:3]:
             lines.append(f"  • [cyan]{', '.join(r['datasets'])}[/] ({r['stamp']}): {r['stages']} [{r['status']}]")
     if target_changed and not has_prev_run:
@@ -401,7 +496,7 @@ def _confirm_dataset_switch(console, results_dir: Path, new_datasets: list[str],
             "checkpoint tự động của dataset cũ trên Kaggle (bản trên máy vẫn giữ, nhưng phiên sau không AUTO_RESUME ngược lại được nếu chưa xong)."
         )
     lines.append(
-        "\n[bold]Khuyên dùng:[/] Hoàn tất Q ➔ Joern ➔ D (bằng [cyan]r[/] resume) hoặc [cyan]4[/] (pull) cho tập cũ trước khi đổi tập."
+        "\n[bold]Khuyên dùng:[/] Hoàn tất pipeline (bằng [cyan]r[/] resume) hoặc [cyan]5[/] (pull) cho tập cũ trước khi đổi tập."
     )
 
     if HAS_RICH and console is not None:
@@ -428,44 +523,97 @@ def _confirm_dataset_switch(console, results_dir: Path, new_datasets: list[str],
     return ans == "2"
 
 
-def _parse_dataset_choice(raw: str) -> list[str]:
-    preset = {"1": ["primevul"], "2": ["sven"], "3": ["formai"], "4": ["reposvul"], "5": list(VALID_DATASETS)}
+def _parse_dataset_choice(raw: str, data_type: str) -> list[str]:
+    catalog = discover_data_catalog(ROOT / "data")
+    order = catalog[data_type]["dataset_order"]
+    preset = {str(i): [name] for i, name in enumerate(order, 1)}
+    if len(order) > 1:
+        preset[str(len(order) + 1)] = list(order)
     cleaned = raw.strip().lower()
     if cleaned in preset:
         return preset[cleaned]
-    chosen = [tok for tok in cleaned.replace(",", " ").split() if tok in VALID_DATASETS]
+    chosen = [tok for tok in cleaned.replace(",", " ").split() if tok in order]
     if chosen and len(set(chosen)) == len(chosen):
         return chosen
-    raise ValueError(f"Dataset không hợp lệ: '{raw}'. Chọn 1-5 hoặc tên trong {VALID_DATASETS}.")
+    raise ValueError(f"Dataset không hợp lệ cho {catalog[data_type]['folder']}: '{raw}'. Chọn 1-{len(preset)} hoặc tên trong {order}.")
 
 
-def _push_stages_flow(console, handlers: dict, stages: list[str], default_resume: bool | None = None,
-                      results_dir: Path | None = None) -> None:
+def _switch_data_mode_flow(console) -> str:
+    catalog = discover_data_catalog(ROOT / "data")
+    cur_dt = current_notebook_target().get("data_type", "original")
+    print("\nChọn loại thư mục data hiện tại:")
+    print(f"  1. data_original : {catalog['original']['label']} [{', '.join(catalog['original']['dataset_order']) or 'trống'}]")
+    print(f"  2. data_slice    : {catalog['slice']['label']} [{', '.join(catalog['slice']['dataset_order']) or 'trống'}]")
+    default_idx = "1" if cur_dt == "original" else "2"
+    pick = _ask("Chọn loại data (1 hoặc 2)", default=default_idx).strip().lower()
+    chosen = "original" if pick in ("1", "original", "data_original") else ("slice" if pick in ("2", "slice", "data_slice") else "")
+    if not chosen:
+        raise ValueError(f"Lựa chọn không hợp lệ: '{pick}'. Chọn 1 (data_original) hoặc 2 (data_slice).")
+    entry = catalog[chosen]
+    if not entry["exists"]:
+        raise FileNotFoundError(f"Thư mục data/{entry['folder']}/ hiện không có file dataset JSON nào.")
+    cur_ds = current_notebook_target().get("datasets") or []
+    kept = [d for d in cur_ds if d in entry["datasets"]]
+    new_ds = kept or [entry["dataset_order"][0]]
+    new_stages = list(DEFAULT_STAGES_BY_DATA_TYPE[chosen])
+    configure_notebook(data_type=chosen, datasets=new_ds, stages=new_stages)
+    print(f"✔ Đã chuyển sang {entry['folder']} (Stages hợp lệ: {' → '.join(s.upper() for s in new_stages)} | Dataset: {', '.join(new_ds)})")
+    return chosen
+
+
+def _push_stages_flow(console, handlers: dict, stages: list[str] | None, default_resume: bool | None = None,
+                      results_dir: Path | None = None, data_type: str | None = None) -> None:
     from src.kaggle_pull import render_kaggle_prereqs
     results_dir = results_dir or (ROOT / "results")
+    catalog = discover_data_catalog(ROOT / "data")
+    eff_dt = data_type or current_notebook_target().get("data_type", "original")
+    if not catalog.get(eff_dt, {}).get("exists"):
+        avail_dt = available_data_types(ROOT / "data")
+        if not avail_dt:
+            raise FileNotFoundError("Không tìm thấy dataset nào trong data/data_original hoặc data/data_slice.")
+        eff_dt = avail_dt[0]
+
+    if stages is None:
+        stages = list(DEFAULT_STAGES_BY_DATA_TYPE[eff_dt])
+    elif any(s not in ALLOWED_STAGES_BY_DATA_TYPE[eff_dt] for s in stages):
+        print(f"\n⚠ Data cắt ({catalog[eff_dt]['folder']}) đã cắt sẵn nên chỉ chạy được Stage 3 (D) trở về sau, không chạy {stages}.")
+        if catalog["original"]["exists"] and _ask_yes_no("Chuyển sang chế độ data_original để chạy stage này?", default=True):
+            eff_dt = "original"
+            configure_notebook(data_type="original", datasets=[catalog["original"]["dataset_order"][0]], stages=stages)
+        else:
+            print("Đã hủy; hãy chọn '4c' (stage-d), '6' (run-all cho data_slice) hoặc bấm 'd' để đổi loại data.")
+            return
+
     cfg_k = load_config().get("kaggle", {})
     ckpt_ds = str(cfg_k.get("checkpoint_dataset", "")).strip()
     if ckpt_ds.startswith("YOUR_"):
         ckpt_ds = ""
-    render_kaggle_prereqs(stages, ckpt_ds or None)
+    render_kaggle_prereqs(stages, ckpt_ds or None, data_type=eff_dt)
 
     print("Đang kiểm tra Dataset đầu vào & Checkpoint trên Kaggle...")
     report = handlers["setup_datasets"]()
     for k, v in report.items():
         print(f"  - {k}: {v}")
-    _render_dataset_picker(console)
-    ds_pick = _ask("Chọn dataset (1-5 hoặc tên)", default="1")
-    datasets = _parse_dataset_choice(ds_pick)
+    _render_dataset_picker(console, eff_dt)
+    ds_pick = _ask("Chọn dataset (số hoặc tên)", default="1")
+    datasets = _parse_dataset_choice(ds_pick, eff_dt)
+    validate_data_selection(eff_dt, datasets, stages, ROOT / "data")
     if not _confirm_dataset_switch(console, results_dir, datasets, ckpt_ds):
-        print("Đã hủy đẩy lên Kaggle; bạn có thể chọn 'r' (resume) hoặc '4' (pull) cho dataset cũ.")
+        print("Đã hủy đẩy lên Kaggle; bạn có thể chọn 'r' (resume) hoặc '5' (pull) cho dataset cũ.")
         return
 
     lim_raw = _ask("Giới hạn số mẫu test nhanh mỗi dataset (Enter = toàn bộ)", default="").strip()
-    limit = int(lim_raw) if lim_raw.isdigit() and int(lim_raw) > 0 else None
-    auto_res_default = (stages[0] != "q") if default_resume is None else default_resume
+    if lim_raw:
+        if not lim_raw.isdigit() or int(lim_raw) <= 0:
+            raise ValueError("Giới hạn số mẫu phải là số nguyên dương (hoặc bỏ trống để chạy toàn bộ).")
+        limit = int(lim_raw)
+    else:
+        limit = None
+    auto_res_default = (eff_dt == "original" and stages[0] != "q") if default_resume is None else default_resume
     auto_resume = _ask_yes_no("Bật AUTO_RESUME từ checkpoint gắn kèm?", default=auto_res_default)
 
     rc = handlers["push"](
+        data_type=eff_dt,
         datasets=datasets,
         stages=stages,
         auto_resume=auto_resume,
@@ -486,25 +634,27 @@ def _do_resume_wizard(handlers: dict, results_dir: Path) -> None:
     target_ds = None
     if len(avail_ds) > 1:
         raw_ds = _ask(f"Chọn dataset để resume ({', '.join(avail_ds)}; Enter = lượt mới nhất)", default="").strip().lower()
-        if raw_ds in VALID_DATASETS:
+        if raw_ds in avail_ds:
             target_ds = raw_ds
     diag = diagnose_resume_state(results_dir, dataset=target_ds)
     if not diag.get("has_run"):
         print(diag["reason"])
         return
-    print(f"\nChẩn đoán lần chạy gần nhất ({diag['run_dir']}):")
+    data_type = diag.get("data_type", "original")
+    print(f"\nChẩn đoán lần chạy gần nhất ({diag['run_dir']}) [data_{data_type}]:")
     for st_name, st_detail in diag["stages_done"].items():
         print(f"  • Stage {st_name.upper():<5}: {st_detail}")
     print(f"  → {diag['reason']}")
 
-    default_stages = diag["pending_stages"] or list(VALID_STAGES)
-    raw_st = _ask("Stage chạy tiếp (cách nhau bởi dấu cách)", default=" ".join(default_stages)).strip().lower()
-    stages = [s for s in raw_st.split() if s in VALID_STAGES] or default_stages
+    allowed_st = ALLOWED_STAGES_BY_DATA_TYPE[data_type]
+    default_stages = diag["pending_stages"] or list(DEFAULT_STAGES_BY_DATA_TYPE[data_type])
+    raw_st = _ask(f"Stage chạy tiếp (cho phép: {' '.join(allowed_st)})", default=" ".join(default_stages)).strip().lower()
+    stages = [s for s in raw_st.split() if s in allowed_st] or default_stages
     from src.kaggle_pull import render_kaggle_prereqs
     ckpt_ds = str(load_config().get("kaggle", {}).get("checkpoint_dataset", "")).strip()
     if ckpt_ds.startswith("YOUR_"):
         ckpt_ds = ""
-    render_kaggle_prereqs(stages, ckpt_ds or None, title="LƯU Ý TRƯỚC KHI RESUME TRÊN KAGGLE")
+    render_kaggle_prereqs(stages, ckpt_ds or None, title="LƯU Ý TRƯỚC KHI RESUME TRÊN KAGGLE", data_type=data_type)
     retry_q = False
     if "q" in stages and diag.get("q_errors", 0) > 0:
         retry_q = _ask_yes_no(f"Thử chạy lại {diag['q_errors']} mẫu bị q_error?", default=False)
@@ -629,8 +779,29 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
     launch_cwd, launch_args = capture_cli_launch_command()
     console = Console() if HAS_RICH else None
     _render_banner(console)
+    had_rich_before = HAS_RICH
     check_and_offer_dependencies(startup=True, interactive=True, always_show=False)
+    code_before_startup = snapshot_cli_code_files(ROOT)
     startup_status = check_remote_updates(repo_dir=ROOT, interactive=True, show_uptodate=True)
+    code_after_startup = snapshot_cli_code_files(ROOT)
+    startup_py_changed = sorted(
+        k for k in set(code_before_startup) | set(code_after_startup)
+        if code_before_startup.get(k) != code_after_startup.get(k)
+    )
+    if startup_py_changed:
+        watcher_tmp = RemoteUpdateWatcher(repo_dir=ROOT, interval=20.0, initial_status=startup_status)
+        with watcher_tmp._lock:
+            watcher_tmp._pending_code_files = startup_py_changed
+            watcher_tmp._code_reload_prompt_pending = True
+        if watcher_tmp.offer_code_reload(default_restart=True, interactive=True):
+            return restart_cli_process(launch_cwd, launch_args)
+    elif not had_rich_before:
+        try:
+            __import__("rich")
+            print("✔ Đã cài 'rich' — khởi động lại CLI để hiển thị giao diện đầy đủ...")
+            return restart_cli_process(launch_cwd, launch_args)
+        except ImportError:
+            pass
     _render_dashboard(console, results_dir)
 
     watcher = RemoteUpdateWatcher(repo_dir=ROOT, interval=20.0, initial_status=startup_status)
@@ -711,16 +882,20 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                         pt_session = create_prompt_session()
                 elif choice in ("f", "flow"):
                     render_flow_diagram()
+                elif choice in ("d", "data", "mode", "data-type"):
+                    _switch_data_mode_flow(console)
+                    _render_dashboard(console, results_dir)
                 elif choice in ("4a", "stage-q", "q-stage"):
                     _push_stages_flow(console, handlers, ["q"], default_resume=False, results_dir=results_dir)
                 elif choice in ("4b", "stage-joern", "joern-stage"):
                     _push_stages_flow(console, handlers, ["joern"], default_resume=True, results_dir=results_dir)
                 elif choice in ("4c", "stage-d", "d-stage"):
-                    _push_stages_flow(console, handlers, ["d"], default_resume=True, results_dir=results_dir)
+                    cur_dt = current_notebook_target().get("data_type", "original")
+                    _push_stages_flow(console, handlers, ["d"], default_resume=(cur_dt == "original"), results_dir=results_dir)
                 elif choice in ("5", "pull"):
                     handlers["pull"](wait=True)
                 elif choice in ("6", "run-all", "run_all", "push"):
-                    _push_stages_flow(console, handlers, list(VALID_STAGES), default_resume=False, results_dir=results_dir)
+                    _push_stages_flow(console, handlers, None, default_resume=False, results_dir=results_dir)
                 elif choice in ("r", "resume"):
                     _do_resume_wizard(handlers, results_dir)
                 elif choice in ("7", "report"):
@@ -757,7 +932,7 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                 elif choice in ("13", "reset"):
                     _do_reset_flow(handlers)
                 else:
-                    print("Lựa chọn không hợp lệ. Nhập 1-13, f, 4a-4c, r, remote, watch, reload, build, runs, menu, clear, help hoặc 0 để thoát.")
+                    print("Lựa chọn không hợp lệ. Nhập 1-13, d, f, 4a-4c, r, remote, watch, reload, build, runs, menu, clear, help hoặc 0 để thoát.")
             except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
                 print(f"Lỗi: {error}", file=sys.stderr)
             except KeyboardInterrupt:

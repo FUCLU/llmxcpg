@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from build_bundle import check_bundle
+from reproduction.evaluation_data import discover_data_catalog
 from src.git_identity import get_git_identity_info
 from src.inspect_artifacts import diagnose_resume_state
 from src.kaggle_bridge import ROOT, current_notebook_target, get_auto_sync_github, load_config, resolve_kernel
@@ -57,7 +58,7 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
     ckpt_ds = str(kcfg.get("checkpoint_dataset", "")).strip()
     nb_target = current_notebook_target()
     bundle_info = check_bundle()
-    inv = _read_json(ROOT / "test_dataset_inventory.json") or {"datasets": {}}
+    catalog = discover_data_catalog(ROOT / "data")
     git_id = get_git_identity_info(ROOT, cfg)
     run_dir = _latest_run_dir(results_dir)
     suite_m = _read_json(run_dir / "suite_metrics.json") if run_dir else None
@@ -77,8 +78,12 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
     if not has_rich:
         print("=== LLMxCPG ARCHITECTURE & STATUS ===")
         print(f"Kaggle User     : {user or 'Chưa đăng nhập'} ({_mask_token(key)})")
-        print(f"Kernel / Target : {kernel or '(chưa chọn)'} | datasets={nb_target['datasets']} | label={nb_target['run_label']}")
-        print(f"Bundle ZIP      : {bundle_info['bundle_id'][:12]} | in_sync={bundle_info['workspace_in_sync']}")
+        print(f"Kernel / Target : {kernel or '(chưa chọn)'} | data_type={nb_target['data_type']} | datasets={nb_target['datasets']} | stages={nb_target['stages']} | label={nb_target['run_label']}")
+        b_id = (bundle_info.get("bundle_id") or "")[:12] or "(chưa build)"
+        print(f"Bundle ZIP      : {b_id} | in_sync={bundle_info['workspace_in_sync']}")
+        for dt_key, dt_info in catalog.items():
+            ds_desc = ", ".join(f"{k}({dt_info['datasets'][k]['records']})" for k in dt_info["dataset_order"]) or "(trống)"
+            print(f"Data ({dt_key:<8}): {dt_info['folder']} | stages={dt_info['allowed_stages']} | {ds_desc}")
         if remote_status:
             print(f"Kaggle Status   : {remote_status}")
         if git_id["is_git_repo"]:
@@ -105,12 +110,21 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
         st_color = "green" if "complete" in remote_status.lower() else ("yellow" if "running" in remote_status.lower() or "queued" in remote_status.lower() else "cyan")
         env_tbl.add_row("Remote Run Status", f"[{st_color}]{remote_status}[/]")
     ds_list = ", ".join(nb_target["datasets"]) if nb_target["datasets"] else "(chưa chọn)"
-    st_list = " → ".join(nb_target.get("stages") or ["q", "joern", "d"])
+    dt_name = nb_target.get("data_type", "original")
+    st_list = " → ".join(nb_target.get("stages") or (["d"] if dt_name == "slice" else ["q", "joern", "d"]))
     lim_txt = f" | limit={nb_target['limit']}" if nb_target.get("limit") else ""
     res_txt = " | AUTO_RESUME=On" if nb_target.get("auto_resume") else ""
-    env_tbl.add_row("Notebook Target", f"[cyan]{ds_list}[/] | Stage: [green]{st_list}[/]{lim_txt}{res_txt} [dim](label={nb_target['run_label'] or '-'})[/]")
-    sync_badge = "[bold green]✔ Đồng bộ[/]" if bundle_info["workspace_in_sync"] else "[bold yellow]⚠ Cần build lại (build)[/]"
-    env_tbl.add_row("Bundle ZIP", f"[white]{bundle_info['bundle_id'][:12]}[/] · {sync_badge} [dim]({bundle_ds or 'auto'})[/]")
+    env_tbl.add_row("Notebook Target", f"[yellow]{dt_name}[/] · [cyan]{ds_list}[/] | Stage: [green]{st_list}[/]{lim_txt}{res_txt} [dim](label={nb_target['run_label'] or '-'})[/]")
+    if not bundle_info.get("exists"):
+        sync_badge = "[bold yellow]⚠ Chưa build ZIP (gõ 'build')[/]"
+        b_short = "-"
+    elif bundle_info["workspace_in_sync"]:
+        sync_badge = "[bold green]✔ Đồng bộ[/]"
+        b_short = bundle_info["bundle_id"][:12]
+    else:
+        sync_badge = "[bold yellow]⚠ Cần build lại (build)[/]"
+        b_short = (bundle_info.get("bundle_id") or "")[:12] or "outdated"
+    env_tbl.add_row("Bundle ZIP", f"[white]{b_short}[/] · {sync_badge} [dim]({bundle_ds or 'auto'})[/]")
     env_tbl.add_row("Checkpoint Dataset", f"[white]{ckpt_ds or 'Tắt (Local only)'}[/]")
 
     if git_id["is_git_repo"]:
@@ -133,7 +147,7 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
         env_tbl.add_row("Working Tree", " | ".join(wt_parts))
         auto_sync_txt = "[green]ON[/] [dim](tự đẩy sau build/push/pull/report)[/]" if get_auto_sync_github(cfg) else "[yellow]OFF[/] [dim](bật trong 1 -> 4 hoặc config --auto-sync on)[/]"
         env_tbl.add_row("Auto-Sync GitHub", auto_sync_txt)
-        env_tbl.add_row("Đổi danh tính", "[dim]Chạy 'python cli.py identity' (hoặc phím 9 trong menu)[/]")
+        env_tbl.add_row("Đổi danh tính", "[dim]Chạy 'python cli.py identity' (hoặc phím 10 trong menu)[/]")
     else:
         env_tbl.add_row("Git Commit Identity", "[dim]Không phải Git repo hoặc thiếu git CLI[/]")
 
@@ -147,16 +161,16 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
     pipe_tbl.add_column("Key Artifacts", style="dim", width=26)
     pipe_tbl.add_column("Current Status", justify="center", width=26)
 
-    total_inv_src = sum(int(s.get("unique_named_sources", 0)) for s in inv["datasets"].values())
-    total_inv_ref = sum(int(s.get("prepared_test_records", 0)) for s in inv["datasets"].values())
+    active_cat = catalog.get(dt_name) or catalog["original"]
     pipe_tbl.add_row(
-        "0 · Prepare (TEST)",
-        "Mã C/C++ gốc + SHA-256",
+        f"0 · Prepare ({dt_name})",
+        "Mã C/C++ gốc" if dt_name == "original" else "Slice cắt sẵn (data_slice)",
         "raw_test.json + manifest",
-        f"[bold green]READY ({total_inv_src} src / {total_inv_ref} ref)[/]",
+        f"[bold green]READY ({active_cat['total_unique_sources']} src / {active_cat['total_records']} rec)[/]",
     )
 
     if suite_m:
+        run_dt = suite_m.get("data_type", "original")
         ds_dict = suite_m.get("datasets", {})
         def _stage_sum(key: str):
             comp = sum(int(v.get("pipeline_stages", {}).get(key, {}).get("completed_sources", 0)) for v in ds_dict.values())
@@ -171,14 +185,23 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
         gen_s = int(suite_m.get("generated_slices", 0))
         cls_s = int(suite_m.get("classified_slices", 0))
 
-        q_badge = f"[bold green]DONE ({qc}/{qt})[/]" if qc == qt else f"[yellow]PARTIAL ({qc}/{qt}, err {qe})[/]"
-        j_badge = f"[bold green]DONE ({jc}/{jt}, {gen_s} slices)[/]" if (jc == jt and np_cnt == 0 and je == 0) else f"[yellow]{jc}/{jt} (0-path {np_cnt}, err {je}, {gen_s} sl)[/]"
+        if run_dt == "slice":
+            q_badge = "[dim]SKIPPED (data_slice)[/]"
+            j_badge = f"[dim]PRE-SLICED ({gen_s} slices)[/]"
+        else:
+            q_badge = f"[bold green]DONE ({qc}/{qt})[/]" if qc == qt else f"[yellow]PARTIAL ({qc}/{qt}, err {qe})[/]"
+            j_badge = f"[bold green]DONE ({jc}/{jt}, {gen_s} slices)[/]" if (jc == jt and np_cnt == 0 and je == 0) else f"[yellow]{jc}/{jt} (0-path {np_cnt}, err {je}, {gen_s} sl)[/]"
         d_badge = f"[bold green]DONE ({dc}/{dt}, {cls_s} slices)[/]" if dc == dt else f"[yellow]PARTIAL ({dc}/{dt}, err {de}, {cls_s} sl)[/]"
         exp_badge = "[bold green]FINISHED[/]" if suite_m.get("full_pipeline_completed") else (
             "[yellow]WITH GAPS[/]" if suite_m.get("processing_completed") else "[red]INCOMPLETE[/]"
         )
     else:
-        q_badge = j_badge = d_badge = exp_badge = "[dim]NOT RUN[/]"
+        if dt_name == "slice":
+            q_badge = "[dim]N/A (data_slice)[/]"
+            j_badge = "[dim]N/A (data_slice)[/]"
+        else:
+            q_badge = j_badge = "[dim]NOT RUN[/]"
+        d_badge = exp_badge = "[dim]NOT RUN[/]"
 
     pipe_tbl.add_row("1 · Stage 1 (Q)", "Text code gốc -> Q (NF4) + thử Joern", "queries.json / q_error.json", q_badge)
     pipe_tbl.add_row("2 · Stage 2 (Joern)", "Code gốc + CPGQL -> CPG & Slice", "slice-<i>.c / slices.json", j_badge)
@@ -186,14 +209,32 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
     pipe_tbl.add_row("4 · Stage 4 (Export)", "Gộp max(P) theo file -> Metrics", "suite_metrics + table_results", exp_badge)
     console.print(pipe_tbl)
 
-    # 3. Dataset Inventory
-    ds_tbl = Table(title="Tập Dữ Liệu TEST Trong Bundle", box=box.ROUNDED, header_style="bold cyan", padding=(0, 1))
+    # 3. Dataset Inventory (scanned from data/data_original and data/data_slice)
+    ds_tbl = Table(title="Tập Dữ Liệu Hiện Có Trong data/", box=box.ROUNDED, header_style="bold cyan", padding=(0, 1))
+    ds_tbl.add_column("Loại Data", style="bold yellow")
     ds_tbl.add_column("Dataset", style="bold white")
-    ds_tbl.add_column("Nguồn gốc", justify="right", style="green")
-    ds_tbl.add_column("Slice tham chiếu", justify="right")
+    ds_tbl.add_column("File", style="dim")
+    ds_tbl.add_column("Nguồn (file)", justify="right", style="green")
+    ds_tbl.add_column("Bản ghi / Slice", justify="right", style="cyan")
+    ds_tbl.add_column("Stage hợp lệ", style="magenta")
     ds_tbl.add_column("Ngưỡng γ", justify="right", style="yellow")
-    for name, spec in inv["datasets"].items():
-        ds_tbl.add_row(name.upper(), str(spec["unique_named_sources"]), str(spec["prepared_test_records"]), str(spec["threshold"]))
+    for dt_key in ("original", "slice"):
+        dt_entry = catalog[dt_key]
+        stages_txt = " → ".join(s.upper() for s in dt_entry["allowed_stages"]) + " → EXPORT"
+        if not dt_entry["exists"]:
+            ds_tbl.add_row(dt_entry["folder"], "(trống)", "-", "0", "0", stages_txt, "-")
+            continue
+        for idx, ds_name in enumerate(dt_entry["dataset_order"]):
+            spec = dt_entry["datasets"][ds_name]
+            ds_tbl.add_row(
+                dt_entry["folder"] if idx == 0 else "",
+                ds_name.upper(),
+                spec["file_name"],
+                str(spec["unique_sources"]),
+                str(spec["records"]),
+                stages_txt if idx == 0 else "",
+                str(spec["threshold"]),
+            )
     console.print(ds_tbl)
 
     # 4. Latest Results & Artifact Checklist
@@ -211,7 +252,7 @@ def render_full_status(results_dir: Path | None = None, check_remote: bool = Fal
         from src.results_manager import collect_combined_metrics
         combined, latest_by_ds = collect_combined_metrics(results_dir)
         if combined and len(latest_by_ds) > 1:
-            console.print(f"[cyan]Tổng hợp đa lượt ({len(latest_by_ds)}/4 datasets):[/] {', '.join(d.upper() for d in latest_by_ds)} | Coverage {combined['classified_coverage']:.2%} [dim](chạy 'report' để xem bảng ghép)[/]")
+            console.print(f"[cyan]Tổng hợp đa lượt ({len(latest_by_ds)} datasets):[/] {', '.join(d.upper() for d in latest_by_ds)} | Coverage {combined['classified_coverage']:.2%} [dim](chạy 'report' để xem bảng ghép)[/]")
         diag = diagnose_resume_state(results_dir)
         if diag.get("has_run") and not diag.get("completed_all"):
             pending_s = " → ".join(s.upper() for s in (diag.get("pending_stages") or [])) or "EXPORT"
@@ -249,7 +290,8 @@ def render_flow_diagram() -> int:
         "[magenta]└─────────────────────────────────────────────┘[/][dim]               [/][green]└────────────────────────────┘[/]",
     ]
     notes = [
-        "• Mỗi Stage nhận đầu vào KHÁC NHAU: Q chỉ đọc text file nguồn; Joern cần cả file nguồn + CPGQL; D chỉ đọc từng Slice.",
+        "• Luồng 1 (data_original — data gốc): Chạy từ đầu đến cuối: Stage 1 (Q) ➔ Stage 2 (Joern) ➔ Stage 3 (D) ➔ Stage 4 (Export).",
+        "• Luồng 2 (data_slice — data cắt sẵn): Bỏ qua Stage 1 & 2, nạp thẳng slice vào Stage 3 (D) ➔ Stage 4 (Export).",
         "• Mẫu bị q_error / no_paths / joern_error / d_error không ép thành No — tách riêng vào Coverage & unclassified_sources.csv.",
     ]
     try:

@@ -82,11 +82,18 @@ def discover_runs(results_dir: Path) -> list[dict]:
             "FINISHED" if metrics.get("full_pipeline_completed")
             else ("WITH_GAPS" if metrics.get("processing_completed") else "INCOMPLETE")
         )
+        data_type = metrics.get("data_type", "original")
+        stage_summary = (
+            f"Q:skip J:pre D:{dc}/{tot}"
+            if data_type == "slice"
+            else f"Q:{qc}/{tot} J:{jc}/{tot} D:{dc}/{tot}"
+        )
         runs.append({
             "session_dir": session_dir,
             "run_dir": run_dir,
             "stamp": session_dir.name,
             "mtime": (run_dir / "suite_metrics.json").stat().st_mtime,
+            "data_type": data_type,
             "datasets": datasets,
             "status": status,
             "classified": int(metrics.get("successful_labeled_sources", 0)),
@@ -94,7 +101,7 @@ def discover_runs(results_dir: Path) -> list[dict]:
             "coverage": float(metrics.get("classified_coverage", 0.0)),
             "f1": metrics.get("f1"),
             "fpr": fpr,
-            "stages": f"Q:{qc}/{tot} J:{jc}/{tot} D:{dc}/{tot}",
+            "stages": stage_summary,
             "size_bytes": _dir_size_bytes(session_dir),
             "is_latest": latest_resolved == resolved,
             "metrics": metrics,
@@ -127,7 +134,7 @@ def collect_combined_metrics(results_dir: Path) -> tuple[dict | None, dict[str, 
     if not latest_by_ds:
         return None, {}
 
-    order = [d for d in ("sven", "reposvul", "formai", "primevul") if d in latest_by_ds]
+    order = [d for d in ("primevul", "sven", "formai", "reposvul", "pkco") if d in latest_by_ds]
     for d in latest_by_ds:
         if d not in order:
             order.append(d)
@@ -215,6 +222,7 @@ def update_datasets_index(results_dir: Path) -> dict:
             ds: {
                 "run_dir": info["run_dir"],
                 "stamp": info["stamp"],
+                "data_type": info["metrics"].get("data_type", "original"),
                 "classified": info["metrics"].get("successful_labeled_sources", 0),
                 "planned": info["metrics"].get("planned_source_samples", 0),
                 "coverage": info["metrics"].get("classified_coverage", 0.0),
@@ -248,7 +256,7 @@ def generate_markdown_summary(results_dir: Path) -> Path | None:
         "",
         f"- **Cập nhật lúc:** `{now_str}`",
         f"- **Trạng thái tổng thể:** `{table['status']}`",
-        f"- **Số tập đã có dữ liệu:** `{len(latest_by_ds)}/4` ({', '.join(d.upper() for d in combined['selected_datasets'])})",
+        f"- **Số tập đã có dữ liệu:** `{len(latest_by_ds)}` ({', '.join(d.upper() for d in combined['selected_datasets'])})",
         f"- **Độ phủ phân loại (Coverage):** `{combined['classified_source_samples']}/{combined['planned_source_samples']}` ({_fmt_pct(combined['classified_coverage'])})",
         "",
         "## 1. Bảng Metrics Tổng Hợp (Theo File Nguồn)",
@@ -279,10 +287,12 @@ def generate_markdown_summary(results_dir: Path) -> Path | None:
         q_s = st.get("q") or {}
         j_s = st.get("joern") or {}
         d_s = st.get("d") or {}
+        is_slice = ds_m.get("data_type") == "slice" or q_s.get("skipped")
+        q_cell = "SKIP (slice)" if is_slice else f"{q_s.get('completed_sources', 0)}/{q_s.get('total_sources', 0)}"
+        j_cell = f"PRE-SLICE ({ds_m.get('generated_slices', 0)})" if is_slice else f"{j_s.get('completed_sources', 0)}/{j_s.get('total_sources', 0)}"
         lines.append(
             f"| {ds_name.upper()} | {cm.get('tp', 0)} | {cm.get('fp', 0)} | {cm.get('fn', 0)} | {cm.get('tn', 0)} | "
-            f"{q_s.get('completed_sources', 0)}/{q_s.get('total_sources', 0)} | "
-            f"{j_s.get('completed_sources', 0)}/{j_s.get('total_sources', 0)} | "
+            f"{q_cell} | {j_cell} | "
             f"{d_s.get('completed_sources', 0)}/{d_s.get('total_sources', 0)} | "
             f"{sc.get('no_paths', 0)} | {sc.get('q_error', 0)} | {sc.get('joern_error', 0)} | {sc.get('d_error', 0)} |"
         )
@@ -394,6 +404,7 @@ def list_runs_table(results_dir: Path) -> list[dict]:
             tbl = Table(title=f"DANH SÁCH LƯỢT CHẠY ĐÃ TẢI ({len(runs)} lượt)", box=box.ROUNDED, header_style="bold cyan")
             tbl.add_column("#", justify="right", style="yellow")
             tbl.add_column("Lượt chạy", style="bold white")
+            tbl.add_column("Data", style="yellow")
             tbl.add_column("Datasets", style="cyan")
             tbl.add_column("Tiến độ Stage")
             tbl.add_column("OK/Tổng", justify="right")
@@ -404,6 +415,7 @@ def list_runs_table(results_dir: Path) -> list[dict]:
                 tbl.add_row(
                     str(r["index"]),
                     f"{r['stamp']}{mark}",
+                    r.get("data_type", "original"),
                     ", ".join(r["datasets"]),
                     r["stages"],
                     f"{r['classified']}/{r['planned']}",
@@ -416,7 +428,7 @@ def list_runs_table(results_dir: Path) -> list[dict]:
     except ImportError:
         for r in runs:
             mark = " *" if r["is_latest"] else ""
-            print(f"[{r['index']}] {r['stamp']}{mark} | ds={','.join(r['datasets'])} | {r['stages']} | {r['classified']}/{r['planned']} | {r['status']} | {_fmt_size(r['size_bytes'])}")
+            print(f"[{r['index']}] {r['stamp']}{mark} | {r.get('data_type', 'original')} | ds={','.join(r['datasets'])} | {r['stages']} | {r['classified']}/{r['planned']} | {r['status']} | {_fmt_size(r['size_bytes'])}")
         if dup_bytes:
             print(f"Thư mục copy trùng cũ results/datasets/: {_fmt_size(dup_bytes)}")
     return runs
@@ -440,6 +452,7 @@ def sync_results_state(results_dir: Path) -> None:
         archives = sorted((chosen["session_dir"] / "artifacts").glob("*.zip")) if (chosen["session_dir"] / "artifacts").is_dir() else []
         write_json(results_dir / "latest.json", {
             "kernel": existing_latest.get("kernel") if isinstance(existing_latest, dict) else None,
+            "data_type": chosen["data_type"],
             "datasets": chosen["datasets"],
             "downloaded_at": datetime.now().astimezone().isoformat(),
             "run_dir": str(chosen["run_dir"].resolve()),

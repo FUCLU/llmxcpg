@@ -9,13 +9,14 @@ import sys
 import tempfile
 import zipfile
 
+from reproduction.evaluation_data import ALLOWED_STAGES_BY_DATA_TYPE, DATA_TYPES, available_datasets
 from reproduction.pipeline import ROOT, read_json, summarize, write_json
 from reproduction.prepare_run import prepare_run
 from reproduction.session import restore_full_run, run_lock
 from reproduction.artifact_io import archive_artifacts, atomic_bytes, output_capacity, verify_checkpoint
 from reproduction.result_report import save_result_table
 
-DATASETS = ("sven", "reposvul", "formai", "primevul")
+DATASETS = ("sven", "reposvul", "formai", "primevul", "pkco")
 
 
 def share_checkpoint_revisions(jobs):
@@ -32,16 +33,17 @@ def share_checkpoint_revisions(jobs):
 
 def prepare_suite(args):
     manifest = read_json(args.code_dir / "bundle_manifest.json")
-    identity = {"scope": "full_pipeline_four_test_sets", "release": manifest["release"],
+    data_type = getattr(args, "data_type", "original")
+    identity = {"scope": "full_pipeline_four_test_sets", "data_type": data_type, "release": manifest["release"],
                 "bundle_id": manifest["bundle_id"], "datasets": args.datasets, "limit": args.limit,
                 "training": False}
     path = args.run_dir / "suite_config.json"
     if path.exists() and read_json(path) != identity:
-        raise ValueError("Suite directory belongs to different data/code. Choose a new RUN_LABEL.")
+        raise ValueError("Suite directory belongs to different data/code/data_type. Choose a new RUN_LABEL.")
     jobs = []
     for name in args.datasets:
         directory = args.run_dir / name
-        info = prepare_run(args.code_dir, directory, name, args.limit)
+        info = prepare_run(args.code_dir, directory, name, args.limit, data_type=data_type)
         command = [sys.executable, "-u", "-m", "reproduction.pipeline", "--input", info["input_path"],
                    "--run-dir", str(directory), "--threshold", str(info["threshold"]),
                    "--joern", args.joern, "--query-attempts", str(args.query_attempts),
@@ -74,7 +76,8 @@ def export_suite(args, jobs, *, archives=True, quiet=False):
                 rows.append(row)
     normalized = [dict(row, true_label=int(row["true_label"]) if row["true_label"] else None,
                        predicted_label=int(row["predicted_label"]) if row["predicted_label"] else None) for row in rows]
-    summary = {**summarize(normalized), "scope": "full_pipeline_four_test_sets", "training": False,
+    data_type = getattr(args, "data_type", "original")
+    summary = {**summarize(normalized), "scope": "full_pipeline_four_test_sets", "data_type": data_type, "training": False,
                "datasets": datasets, "selected_datasets": args.datasets,
                "prepared_test_records": sum(m["prepared_test_records"] for m in datasets.values()),
                "full_pipeline_completed": all(m["full_pipeline_completed"] for m in datasets.values()),
@@ -197,7 +200,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--code-dir", type=Path, default=ROOT)
-    parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=list(DATASETS))
+    parser.add_argument("--data-type", choices=DATA_TYPES, default="original")
+    parser.add_argument("--datasets", nargs="+", default=None)
     parser.add_argument("--stage", choices=("all", "prepare", "q", "joern", "d", "export"), default="all")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--joern", default="/tmp/llmxcpg_joern/joern-cli/joern")
@@ -215,8 +219,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     args.run_dir = args.run_dir.resolve()
     args.code_dir = args.code_dir.resolve()
-    if len(args.datasets) != len(set(args.datasets)):
-        parser.error("datasets must be unique")
+    if not args.datasets:
+        args.datasets = available_datasets(args.data_type, args.code_dir / "data")
+    if not args.datasets or len(args.datasets) != len(set(args.datasets)):
+        parser.error("datasets must be non-empty and unique")
+    if args.stage in ("q", "joern") and args.stage not in ALLOWED_STAGES_BY_DATA_TYPE[args.data_type]:
+        parser.error(f"data_type='{args.data_type}' chỉ cho phép chạy stage {list(ALLOWED_STAGES_BY_DATA_TYPE[args.data_type])}, không hỗ trợ --stage {args.stage}.")
     with run_lock(args.run_dir):
         jobs = prepare_suite(args)
         share_checkpoint_revisions(jobs)
@@ -231,7 +239,8 @@ def main(argv=None):
                             refresh=lambda: export_suite(args, jobs, archives=False, quiet=True))
         checkpointer.start()
         worker_failed = False
-        stage_args = [] if args.stage == "all" else ["--stage", args.stage]
+        stage_args = (["--stage", "d"] if (args.stage == "all" and args.data_type == "slice")
+                      else ([] if args.stage == "all" else ["--stage", args.stage]))
         timings_path = args.run_dir / "stage_timings.json"
         timings = read_json(timings_path) if timings_path.is_file() else {}
         stage_started = time.monotonic()

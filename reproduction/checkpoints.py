@@ -122,8 +122,8 @@ class ProgressCheckpointer:
         return self.save()
 
 
-def newest_checkpoint(input_root, bundle_id, datasets):
-    """Find an attached checkpoint for exactly this bundle and dataset order."""
+def newest_checkpoint(input_root, bundle_id, datasets, data_type=None):
+    """Find an attached checkpoint for exactly this bundle, data_type, and dataset order."""
     import zipfile
     candidates = []
     root = Path(input_root)
@@ -133,7 +133,8 @@ def newest_checkpoint(input_root, bundle_id, datasets):
                 continue
             config = json.loads(archive.read("suite_config.json"))
             stamp = json.loads(archive.read("checkpoint_manifest.json"))["created_utc"]
-        if config.get("bundle_id") == bundle_id and config.get("datasets") == datasets:
+        cfg_dt = config.get("data_type", "original")
+        if config.get("bundle_id") == bundle_id and config.get("datasets") == datasets and (data_type is None or cfg_dt == data_type):
             candidates.append((stamp, str(path)))
     # Kaggle can extract uploaded ZIPs; accept the resulting checkpoint directory too.
     for path in root.rglob("checkpoint_manifest.json"):
@@ -141,7 +142,8 @@ def newest_checkpoint(input_root, bundle_id, datasets):
         if not config_path.is_file():
             continue
         config = json.loads(config_path.read_text(encoding="utf-8"))
-        if config.get("bundle_id") == bundle_id and config.get("datasets") == datasets:
+        cfg_dt = config.get("data_type", "original")
+        if config.get("bundle_id") == bundle_id and config.get("datasets") == datasets and (data_type is None or cfg_dt == data_type):
             stamp = json.loads(path.read_text(encoding="utf-8"))["created_utc"]
             candidates.append((stamp, str(path.parent)))
     return Path(max(candidates)[1]) if candidates else None

@@ -964,7 +964,7 @@ def _execute_remote_sync_action(git_bin: str, repo_dir: Path, status: dict, acti
 
     if action == "fetch":
         print(f"Đang fetch từ {remote_name}...")
-        res = _run_git(git_bin, ["fetch", remote_name], repo_dir, timeout=60)
+        res = _run_git(git_bin, ["fetch", "--prune", remote_name], repo_dir, timeout=60)
         if res.returncode != 0:
             print(f"✘ git fetch thất bại: {res.stderr.strip() or res.stdout.strip()}")
             return False
@@ -1115,6 +1115,10 @@ def check_remote_updates(
                 print(f"✔ Remote ({remote_label}) không có code mới — đang ở phiên bản mới nhất.")
             if status["new_remote_branches"]:
                 print(f"ℹ Phát hiện nhánh mới trên remote: {', '.join(status['new_remote_branches'][:8])} (gõ 'remote' hoặc 'sync' để xem).")
+                if allow_manual_fetch_fallback and interactive:
+                    raw_nb = input(f"Chạy 'git fetch --prune {status['remote_name']}' để lấy nhánh mới về xem? (y/N): ").strip().lower()
+                    if raw_nb in ("y", "yes"):
+                        _execute_remote_sync_action(status["git_bin"], repo_dir, status, "fetch")
             if status["dirty_count"] > 0:
                 print(f"📤 Trên máy đang có {status['dirty_count']} file thay đổi chưa push (gõ '11' / 'sync' để kiểm tra remote & đẩy lên):")
                 for f_line in status["dirty_files"][:10]:

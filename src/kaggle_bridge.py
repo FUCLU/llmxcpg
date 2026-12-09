@@ -5,6 +5,10 @@ from pathlib import Path
 import re
 import subprocess
 
+from reproduction.evaluation_data import (
+    ALLOWED_STAGES_BY_DATA_TYPE, DATA_TYPES, DEFAULT_STAGES_BY_DATA_TYPE,
+    available_data_types, available_datasets, discover_data_catalog, validate_data_selection,
+)
 from src.artifact_io import atomic_bytes, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +16,7 @@ CONFIG_PATH = ROOT / "config.json"
 NOTEBOOKS_DIR = ROOT / "notebooks"
 NOTEBOOK_PATH = NOTEBOOKS_DIR / "llmxcpg_full_pipeline.ipynb"
 METADATA_PATH = NOTEBOOKS_DIR / "kernel-metadata.json"
-VALID_DATASETS = ("sven", "reposvul", "formai", "primevul")
+VALID_DATASETS = tuple(available_datasets()) or ("primevul", "sven", "reposvul")
 VALID_STAGES = ("q", "joern", "d")
 
 
@@ -150,10 +154,15 @@ def reset_auth(clear_git_local: bool = False) -> dict:
         except OSError:
             pass
     set_notebook_token(None)
+    avail_dt = available_data_types(ROOT / "data")
+    dt = "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
+    avail_ds = available_datasets(dt, ROOT / "data") if avail_dt else ["primevul"]
+    default_ds = ["primevul"] if "primevul" in avail_ds else [avail_ds[0]]
     configure_notebook(
-        datasets=["primevul"],
-        stages=list(VALID_STAGES),
-        run_label="test_primevul",
+        data_type=dt,
+        datasets=default_ds,
+        stages=list(DEFAULT_STAGES_BY_DATA_TYPE[dt]),
+        run_label=f"{dt}_{'_'.join(default_ds)}",
         checkpoint_dataset="",
         auto_resume=False,
         retry_q_errors=False,
@@ -248,8 +257,18 @@ def sync_kernel_metadata(cfg: dict | None = None, kernel_override: str | None = 
 
 
 def current_notebook_target() -> dict:
-    """Read DATASETS, STAGES, RUN_LABEL, LIMIT, AUTO_RESUME, and RETRY_FAILED_QUERIES from notebook."""
-    default = {"datasets": [], "stages": list(VALID_STAGES), "run_label": "", "limit": None, "auto_resume": False, "retry_q_errors": False}
+    """Read DATA_TYPE, DATASETS, STAGES, RUN_LABEL, LIMIT, AUTO_RESUME, and RETRY_FAILED_QUERIES from notebook."""
+    avail_dt = available_data_types(ROOT / "data")
+    fallback_dt = "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
+    default = {
+        "data_type": fallback_dt,
+        "datasets": [],
+        "stages": list(DEFAULT_STAGES_BY_DATA_TYPE[fallback_dt]),
+        "run_label": "",
+        "limit": None,
+        "auto_resume": False,
+        "retry_q_errors": False,
+    }
     if not NOTEBOOK_PATH.is_file():
         return default
     try:
@@ -258,15 +277,18 @@ def current_notebook_target() -> dict:
         if not cell:
             return default
         src = "".join(cell.get("source", []))
+        dt_match = re.search(r'^DATA_TYPE\s*=\s*["\']([^"\']+)["\']', src, re.M)
         ds_match = re.search(r'^DATASETS\s*=\s*(\[[^\]]*\])', src, re.M)
         st_match = re.search(r'^STAGES\s*=\s*(\[[^\]]*\])', src, re.M)
         lbl_match = re.search(r'^RUN_LABEL\s*=\s*["\']([^"\']+)["\']', src, re.M)
         lim_match = re.search(r'^LIMIT\s*=\s*(None|\d+)', src, re.M)
         res_match = re.search(r'^AUTO_RESUME\s*=\s*(True|False)', src, re.M)
         ret_match = re.search(r'^RETRY_FAILED_QUERIES\s*=\s*(True|False)', src, re.M)
+        dt_val = dt_match.group(1) if dt_match and dt_match.group(1) in DATA_TYPES else fallback_dt
         return {
+            "data_type": dt_val,
             "datasets": json.loads(ds_match.group(1)) if ds_match else [],
-            "stages": json.loads(st_match.group(1)) if st_match else list(VALID_STAGES),
+            "stages": json.loads(st_match.group(1)) if st_match else list(DEFAULT_STAGES_BY_DATA_TYPE[dt_val]),
             "run_label": lbl_match.group(1) if lbl_match else "",
             "limit": None if (not lim_match or lim_match.group(1) == "None") else int(lim_match.group(1)),
             "auto_resume": bool(res_match and res_match.group(1) == "True"),
@@ -293,27 +315,57 @@ def _replace_nb_assign(lines: list[str], var_name: str, py_value_repr: str) -> l
     return out
 
 
-def configure_notebook(datasets: list[str] | None = None, stages: list[str] | None = None,
-                       run_label: str | None = None, checkpoint_dataset: str | None = None,
-                       auto_resume: bool | None = None, retry_q_errors: bool | None = None,
-                       limit: int | None = None, clear_limit: bool = False) -> dict:
-    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for per-dataset, per-stage, or resume runs."""
+def configure_notebook(data_type: str | None = None, datasets: list[str] | None = None,
+                       stages: list[str] | None = None, run_label: str | None = None,
+                       checkpoint_dataset: str | None = None, auto_resume: bool | None = None,
+                       retry_q_errors: bool | None = None, limit: int | None = None,
+                       clear_limit: bool = False) -> dict:
+    """Patch only the config cell of llmxcpg_full_pipeline.ipynb for data_type, dataset, stage, or resume runs."""
+    cur_target = current_notebook_target()
+    eff_data_type = data_type or cur_target.get("data_type") or "original"
+    eff_datasets = datasets
+    if eff_datasets is None:
+        cur_ds = cur_target.get("datasets") or []
+        avail_for_dt = available_datasets(eff_data_type, ROOT / "data")
+        if cur_ds and all(d in avail_for_dt for d in cur_ds):
+            eff_datasets = cur_ds
+        elif data_type is not None and avail_for_dt:
+            kept = [d for d in cur_ds if d in avail_for_dt]
+            eff_datasets = kept or (["primevul"] if "primevul" in avail_for_dt else [avail_for_dt[0]])
+        else:
+            eff_datasets = cur_ds or None
+    eff_stages = stages
+    if eff_stages is None:
+        cur_stages = cur_target.get("stages") or []
+        allowed = ALLOWED_STAGES_BY_DATA_TYPE.get(eff_data_type, VALID_STAGES)
+        if data_type is not None or not cur_stages or any(s not in allowed for s in cur_stages):
+            eff_stages = list(DEFAULT_STAGES_BY_DATA_TYPE[eff_data_type])
+        else:
+            eff_stages = list(cur_stages)
+
+    validated = validate_data_selection(eff_data_type, eff_datasets, eff_stages, ROOT / "data")
+    eff_datasets = validated["datasets"]
     nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
     cell = next((c for c in nb.get("cells", []) if c.get("id") == "full-01"), None)
     if cell is None:
         raise ValueError("Không tìm thấy cell cấu hình 'full-01' trong notebook.")
     lines = list(cell["source"])
+    lines = _replace_nb_assign(lines, "DATA_TYPE", json.dumps(eff_data_type))
 
-    if datasets is not None:
-        if not datasets or len(set(datasets)) != len(datasets) or any(d not in VALID_DATASETS for d in datasets):
-            raise ValueError(f"datasets phải thuộc {VALID_DATASETS} và không trùng lặp.")
-        lines = _replace_nb_assign(lines, "DATASETS", json.dumps(datasets))
-        if run_label is None:
-            run_label = "all_4_test" if len(datasets) == 4 else f"test_{'_'.join(datasets)}"
-    if stages is not None:
-        if len(set(stages)) != len(stages) or any(s not in VALID_STAGES for s in stages):
-            raise ValueError(f"stages phải thuộc {VALID_STAGES} và không trùng lặp.")
-        lines = _replace_nb_assign(lines, "STAGES", json.dumps(stages))
+    should_update_datasets = datasets is not None or eff_datasets != cur_target.get("datasets")
+    if should_update_datasets:
+        lines = _replace_nb_assign(lines, "DATASETS", json.dumps(eff_datasets))
+
+    dt_changed = data_type is not None and eff_data_type != cur_target.get("data_type")
+    if run_label is None and (should_update_datasets or dt_changed or not cur_target.get("run_label")):
+        total_avail = len(validated["catalog_entry"]["dataset_order"])
+        if len(eff_datasets) == total_avail and total_avail > 1:
+            run_label = f"{eff_data_type}_all_{len(eff_datasets)}"
+        else:
+            run_label = f"{eff_data_type}_{'_'.join(eff_datasets)}"
+
+    if eff_stages is not None:
+        lines = _replace_nb_assign(lines, "STAGES", json.dumps(eff_stages))
     if run_label is not None:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", run_label):
             raise ValueError("run-label chỉ dùng chữ, số, dấu gạch dưới hoặc gạch ngang.")
@@ -334,8 +386,16 @@ def configure_notebook(datasets: list[str] | None = None, stages: list[str] | No
 
     cell["source"] = lines
     atomic_bytes(NOTEBOOK_PATH, (json.dumps(nb, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-    return {"datasets": datasets, "stages": stages, "run_label": run_label, "checkpoint_dataset": checkpoint_dataset,
-            "auto_resume": auto_resume, "retry_q_errors": retry_q_errors, "limit": None if clear_limit else limit}
+    return {
+        "data_type": eff_data_type,
+        "datasets": eff_datasets,
+        "stages": eff_stages,
+        "run_label": run_label if run_label is not None else cur_target.get("run_label", ""),
+        "checkpoint_dataset": checkpoint_dataset,
+        "auto_resume": auto_resume,
+        "retry_q_errors": retry_q_errors,
+        "limit": None if clear_limit else limit,
+    }
 
 
 def set_notebook_token(token: str | None) -> None:

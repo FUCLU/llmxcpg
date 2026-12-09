@@ -308,8 +308,11 @@ class DetectionModel:
         template_path = args.run_dir / "d_instruction.json"
         if not template_path.exists():
             template_path = ROOT / "data/d_instruction.json"
-        self.instruction = (read_json(template_path)["instruction"] if template_path.exists()
-                            else read_json(ROOT / "data/primevul_test.json")[0]["instruction"])
+        if template_path.exists():
+            self.instruction = read_json(template_path)["instruction"]
+        else:
+            from reproduction.evaluation_data import default_d_instruction
+            self.instruction = default_d_instruction(ROOT / "data")
         write_json(args.run_dir / "d_model.json", {"adapter": args.d_model, "adapter_revision": adapter_revision,
                    "base": base_id, "base_revision": base_revision, "adapter_config": adapter,
                    "active_adapters": self.model.active_adapters, "loaded_lora_modules": len(adapters),

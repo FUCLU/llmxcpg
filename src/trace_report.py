@@ -85,12 +85,14 @@ def collect_trace(run_dir: Path) -> dict:
 
     timings = metrics.get("stage_timings") or _read_json(run_dir / "stage_timings.json") or {}
     stages_summary = []
+    suite_dt = metrics.get("data_type", "original")
     for ds_name, ds_m in metrics.get("datasets", {}).items():
         st = ds_m.get("pipeline_stages") or {}
         sc = ds_m.get("status_counts") or {}
         q_st = st.get("q") or {}
         j_st = st.get("joern") or {}
         d_st = st.get("d") or {}
+        is_slice = (ds_m.get("data_type") or suite_dt) == "slice" or q_st.get("skipped")
         ds_time = None
         if isinstance(timings, dict):
             parts = [timings.get(s, {}).get("datasets", {}).get(ds_name) for s in ("q", "joern", "d", "all")]
@@ -99,8 +101,8 @@ def collect_trace(run_dir: Path) -> dict:
                 ds_time = sum(nums)
         stages_summary.append({
             "dataset": ds_name,
-            "q": f"{q_st.get('completed_sources', 0)}/{q_st.get('total_sources', 0)} (err {q_st.get('error_sources', 0)})",
-            "joern": f"{j_st.get('completed_sources', 0)}/{j_st.get('total_sources', 0)} (0-path {sc.get('no_paths', 0)}, err {j_st.get('error_sources', 0)})",
+            "q": "SKIP (data_slice)" if is_slice else f"{q_st.get('completed_sources', 0)}/{q_st.get('total_sources', 0)} (err {q_st.get('error_sources', 0)})",
+            "joern": f"PRE-SLICED ({ds_m.get('generated_slices', 0)} slices)" if is_slice else f"{j_st.get('completed_sources', 0)}/{j_st.get('total_sources', 0)} (0-path {sc.get('no_paths', 0)}, err {j_st.get('error_sources', 0)})",
             "d": f"{d_st.get('completed_sources', 0)}/{d_st.get('total_sources', 0)} (err {d_st.get('error_sources', 0)})",
             "slices": f"{ds_m.get('classified_slices', 0)}/{ds_m.get('generated_slices', 0)}",
             "time": _fmt_duration(ds_time),

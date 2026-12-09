@@ -13,18 +13,22 @@ import time
 from urllib.parse import urlparse
 import zipfile
 
+from reproduction.evaluation_data import (
+    ALLOWED_STAGES_BY_DATA_TYPE, DATA_TYPES, DEFAULT_STAGES_BY_DATA_TYPE,
+    available_data_types, available_datasets, validate_data_selection,
+)
 from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
 from src.git_identity import auto_sync_github
 from src.kaggle_bridge import (
-    VALID_DATASETS, VALID_STAGES, configure_notebook, ensure_kaggle_datasets, get_auto_sync_github,
-    kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel, setup_auth,
-    sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
+    VALID_DATASETS, VALID_STAGES, configure_notebook, current_notebook_target, ensure_kaggle_datasets,
+    get_auto_sync_github, kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel,
+    setup_auth, sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATTERN = r"(^|/)([^/]+_(export|summary)\.zip|checkpoint_latest\.zip|llmxcpg_download\.json)$"
-DATASETS = {"sven", "reposvul", "formai", "primevul"}
+DATASETS = {"sven", "reposvul", "formai", "primevul", "pkco"}
 
 
 def normalize_kernel(value):
@@ -307,8 +311,9 @@ def extract_run(source, destination):
         config = json.loads(archive.read("suite_config.json"))
         metrics = json.loads(archive.read("suite_metrics.json"))
         selected = config.get("datasets", [])
+        valid_ds = DATASETS | set(available_datasets())
         if (config.get("scope") != "full_pipeline_four_test_sets" or config.get("training") is not False
-                or not selected or len(selected) != len(set(selected)) or not set(selected).issubset(DATASETS)
+                or not selected or len(selected) != len(set(selected)) or not set(selected).issubset(valid_ds)
                 or set(metrics.get("datasets", {})) != set(selected)
                 or metrics.get("scope") != config["scope"] or metrics.get("training") is not False):
             raise ValueError("ZIP không phải kết quả suite LLMxCPG hợp lệ.")
@@ -343,9 +348,11 @@ def import_results(source, session, results_dir, kernel=None):
     table = extract_run(source, run_dir)
     suite_cfg = json.loads((run_dir / "suite_config.json").read_text(encoding="utf-8"))
     selected = suite_cfg.get("datasets", [])
-    ds_tag = "all_4" if len(selected) == 4 else ("_".join(selected) or "unknown")
+    data_type = suite_cfg.get("data_type", "original")
+    ds_tag = "all" if len(selected) > 1 else ("_".join(selected) or "unknown")
+    run_tag = f"{data_type}_{ds_tag}" if data_type in DATA_TYPES else ds_tag
     stamp = Path(session).name
-    tagged_session = Path(results_dir) / "runs" / f"{stamp}_{ds_tag}"
+    tagged_session = Path(results_dir) / "runs" / f"{stamp}_{run_tag}"
     tagged_session.parent.mkdir(parents=True, exist_ok=True)
     if tagged_session != Path(session) and not tagged_session.exists():
         Path(session).replace(tagged_session)
@@ -353,7 +360,7 @@ def import_results(source, session, results_dir, kernel=None):
         run_dir = session / "run"
         source = session / "artifacts" / Path(source).name
 
-    write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "datasets": selected,
+    write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "data_type": data_type, "datasets": selected,
                                                 "downloaded_at": datetime.now().astimezone().isoformat(),
                                                 "run_dir": str(run_dir.resolve()), "archive": str(Path(source).resolve()),
                                                 "pipeline_status": table["status"]})
@@ -372,7 +379,7 @@ def import_results(source, session, results_dir, kernel=None):
         root_tree.add("[bold green]datasets_index.json[/] [dim](Ánh xạ lượt mới nhất của từng dataset)[/]")
         if summary_path:
             root_tree.add("[bold green]RESULTS_SUMMARY.md[/] [dim](Báo cáo Markdown tổng hợp các dataset)[/]")
-        kg_branch = root_tree.add(f"[bold cyan]runs/{stamp}_{ds_tag}/[/] [dim](lưu 1 bản duy nhất, không nhân đôi)[/]")
+        kg_branch = root_tree.add(f"[bold cyan]runs/{stamp}_{run_tag}/[/] [dim](lưu 1 bản duy nhất, không nhân đôi)[/]")
         kg_branch.add("[white]artifacts/[/] [dim](ZIP gốc tải từ Kaggle)[/]")
         kg_branch.add("[white]run/[/] [dim](table_results.json, CSV, query, slice và log)[/]")
         Console().print(Panel(root_tree, title="[bold green]CẤU TRÚC KẾT QUẢ THU HOẠCH TỪ KAGGLE[/]", box=box.ROUNDED, border_style="green"))
@@ -383,7 +390,7 @@ def import_results(source, session, results_dir, kernel=None):
         print("  |- datasets_index.json")
         if summary_path:
             print("  |- RESULTS_SUMMARY.md")
-        print(f"  `- runs/{stamp}_{ds_tag}/")
+        print(f"  `- runs/{stamp}_{run_tag}/")
     print("ĐÃ LƯU KẾT QUẢ VỀ MÁY:", run_dir.resolve())
     if table["status"] != "FINISHED":
         print("Lượt pipeline còn mẫu lỗi/thiếu; chạy 'python cli.py trace' hoặc 'python cli.py inspect' để xem chi tiết.")
@@ -429,21 +436,71 @@ def _handle_config(args):
         cfg = load_config()
     if getattr(args, "auto_sync", None) is not None:
         cfg = update_auto_sync_github(args.auto_sync == "on")
+    if getattr(args, "data_type", None) is not None:
+        configure_notebook(data_type=args.data_type)
     kcfg = dict(cfg.get("kaggle", {}))
     if kcfg.get("key"):
         kcfg["key"] = kcfg["key"][:6] + "..." if len(kcfg["key"]) > 6 else "***"
-    print(json.dumps({"kaggle": kcfg, "auto_sync_github": get_auto_sync_github(cfg)}, ensure_ascii=False, indent=2))
+    print(json.dumps({
+        "kaggle": kcfg,
+        "auto_sync_github": get_auto_sync_github(cfg),
+        "notebook_target": current_notebook_target(),
+    }, ensure_ascii=False, indent=2))
     return 0
 
 
-def build_kaggle_checklist_lines(stages: list[str] | None, checkpoint_ds: str | None) -> list[str]:
-    """Return stage-aware Kaggle requirement lines plus the KAGGLE_API_TOKEN Secret reminder."""
-    st = list(stages or VALID_STAGES)
+def _handle_data(args):
+    from reproduction.evaluation_data import discover_data_catalog
+    catalog = discover_data_catalog(ROOT / "data")
+    raw_mode = getattr(args, "mode", None)
+    if not raw_mode:
+        if sys.stdin.isatty():
+            from src.kaggle_repl import _switch_data_mode_flow
+            _switch_data_mode_flow(None)
+            return 0
+        cur = current_notebook_target()
+        print(json.dumps({
+            "active_target": cur,
+            "available": {
+                dt: {
+                    "folder": entry["folder"],
+                    "exists": entry["exists"],
+                    "datasets": entry["dataset_order"],
+                    "allowed_stages": entry["allowed_stages"],
+                    "total_unique_sources": entry["total_unique_sources"],
+                    "total_records": entry["total_records"],
+                }
+                for dt, entry in catalog.items()
+            },
+        }, ensure_ascii=False, indent=2))
+        return 0
+    chosen = "original" if raw_mode in ("original", "data_original") else "slice"
+    entry = catalog[chosen]
+    if not entry["exists"]:
+        raise FileNotFoundError(f"Thư mục data/{entry['folder']}/ hiện không có file dataset JSON nào.")
+    cur_ds = current_notebook_target().get("datasets") or []
+    kept = [d for d in cur_ds if d in entry["datasets"]]
+    new_ds = kept or (["primevul"] if "primevul" in entry["datasets"] else [entry["dataset_order"][0]])
+    new_stages = list(DEFAULT_STAGES_BY_DATA_TYPE[chosen])
+    info = configure_notebook(data_type=chosen, datasets=new_ds, stages=new_stages)
+    _ui(
+        f"✔ Đã chuyển sang {entry['folder']} (Stages: {' → '.join(s.upper() for s in info['stages'])} | "
+        f"Dataset: {', '.join(info['datasets'])} | Label: {info['run_label']})",
+        "green",
+    )
+    return 0
+
+
+def build_kaggle_checklist_lines(stages: list[str] | None, checkpoint_ds: str | None, data_type: str = "original") -> list[str]:
+    """Return stage- and data-type-aware Kaggle requirement lines plus the KAGGLE_API_TOKEN Secret reminder."""
+    st = list(stages or DEFAULT_STAGES_BY_DATA_TYPE.get(data_type, VALID_STAGES))
     is_full = set(st) == set(VALID_STAGES)
 
     lines: list[str] = []
-    if is_full:
-        lines.append("• Chế độ FULL (Q ➔ Joern ➔ D ➔ Export): cần GPU T4 x2 (Q & D) + Internet: On (Java 21/Joern & HuggingFace).")
+    if data_type == "slice":
+        lines.append("• Chế độ DATA_SLICE (Stage 3 D ➔ Export): cần GPU T4 x2 (mô hình 32B NF4) + Internet: On (tải HuggingFace); không cần Java/Joern.")
+    elif is_full:
+        lines.append("• Chế độ DATA_ORIGINAL FULL (Q ➔ Joern ➔ D ➔ Export): cần GPU T4 x2 (Q & D) + Internet: On (Java 21/Joern & HuggingFace).")
     else:
         if "q" in st:
             lines.append("• Stage Q: cần GPU T4 x2 (mô hình 32B NF4) + Internet: On (cài Java 21/Joern & tải HuggingFace).")
@@ -462,9 +519,11 @@ def build_kaggle_checklist_lines(stages: list[str] | None, checkpoint_ds: str | 
     return lines
 
 
-def render_kaggle_prereqs(stages: list[str] | None, checkpoint_ds: str | None, title: str = "LƯU Ý TRƯỚC KHI CHẠY TRÊN KAGGLE") -> None:
+def render_kaggle_prereqs(stages: list[str] | None, checkpoint_ds: str | None,
+                          title: str = "LƯU Ý TRƯỚC KHI CHẠY TRÊN KAGGLE",
+                          data_type: str = "original") -> None:
     """Display stage-specific GPU/Internet/Secret prerequisites before pushing a run."""
-    lines = build_kaggle_checklist_lines(stages, checkpoint_ds)
+    lines = build_kaggle_checklist_lines(stages, checkpoint_ds, data_type=data_type)
     try:
         from rich import box
         from rich.console import Console
@@ -474,6 +533,29 @@ def render_kaggle_prereqs(stages: list[str] | None, checkpoint_ds: str | None, t
         print(f"\n[{title}]")
         for line in lines:
             print(line)
+
+
+def _infer_data_type(explicit_dt: str | None, stages: list[str] | None,
+                     datasets: list[str] | None, results_dir: Path) -> str:
+    if explicit_dt is not None:
+        return explicit_dt
+    avail_dt = available_data_types(ROOT / "data")
+    if stages and any(s in ("q", "joern") for s in stages):
+        return "original"
+    cur_dt = current_notebook_target().get("data_type")
+    if stages == ["d"]:
+        from src.inspect_artifacts import diagnose_resume_state
+        target_ds = datasets[0] if datasets and len(datasets) == 1 else None
+        diag = diagnose_resume_state(results_dir, dataset=target_ds)
+        if diag.get("has_run") and diag.get("data_type") == "original" and diag.get("pending_stages") == ["d"]:
+            return "original"
+        if cur_dt in avail_dt:
+            return cur_dt
+        if "slice" in avail_dt:
+            return "slice"
+    if cur_dt in avail_dt:
+        return cur_dt
+    return "original" if "original" in avail_dt else (avail_dt[0] if avail_dt else "original")
 
 
 def _handle_push(args, results_dir):
@@ -488,13 +570,23 @@ def _handle_push(args, results_dir):
         saved_ckpt = cfg.get("kaggle", {}).get("checkpoint_dataset", "")
         if saved_ckpt and not saved_ckpt.startswith("YOUR_"):
             ckpt_ds = saved_ckpt
-    extra_datasets = [ckpt_ds] if args.auto_resume and ckpt_ds else None
+
+    req_stages = getattr(args, "stages", None)
+    eff_dt = _infer_data_type(getattr(args, "data_type", None), req_stages, args.datasets, results_dir)
+    if req_stages is None:
+        req_stages = list(DEFAULT_STAGES_BY_DATA_TYPE[eff_dt])
+    auto_res = args.auto_resume
+    if auto_res is None:
+        auto_res = (eff_dt == "original" and req_stages[0] != "q")
+
+    extra_datasets = [ckpt_ds] if auto_res and ckpt_ds else None
     patch_info = configure_notebook(
+        data_type=eff_dt,
         datasets=args.datasets,
-        stages=getattr(args, "stages", None),
+        stages=req_stages,
         run_label=args.run_label,
         checkpoint_dataset=ckpt_ds,
-        auto_resume=args.auto_resume if args.auto_resume is not None else None,
+        auto_resume=auto_res,
         retry_q_errors=getattr(args, "retry_q_errors", None),
         limit=args.limit,
         clear_limit=args.clear_limit,
@@ -504,7 +596,11 @@ def _handle_push(args, results_dir):
     st_label = " → ".join(patch_info["stages"] or []) or "giữ nguyên"
     lbl_text = patch_info["run_label"] or "giữ nguyên"
     attached = ", ".join(meta["dataset_sources"]) if meta["dataset_sources"] else "(chưa gắn)"
-    _ui(f"✔ Đã cấu hình notebook: Dataset=({ds_label}) | Stages=({st_label}) | Label=({lbl_text}) | Kernel=({meta['id']}) | Input=({attached})", "green")
+    _ui(
+        f"✔ Đã cấu hình notebook: Data=({patch_info['data_type']}) | Dataset=({ds_label}) | "
+        f"Stages=({st_label}) | Label=({lbl_text}) | Kernel=({meta['id']}) | Input=({attached})",
+        "green",
+    )
     if args.dry_run:
         _ui("Dry-run: chưa đẩy lên Kaggle.", "yellow")
         return 0
@@ -522,7 +618,7 @@ def _handle_push(args, results_dir):
         from rich.console import Console
         from rich.panel import Panel
         kaggle_url = f"https://www.kaggle.com/code/{kernel}"
-        extra_notes = "\n".join(build_kaggle_checklist_lines(getattr(args, "stages", None), ckpt_ds))
+        extra_notes = "\n".join(build_kaggle_checklist_lines(patch_info["stages"], ckpt_ds, data_type=patch_info["data_type"]))
         Console().print(Panel(
             f"[bold green]1.[/] Đã đẩy & kích hoạt chạy trên Kaggle: [bold cyan link={kaggle_url}]{kaggle_url}[/]\n"
             f"[bold green]2.[/] Lần đầu hoặc nếu cần kiểm tra: mở link xem [bold yellow]GPU T4 x2[/], [bold green]Internet: On[/], và [bold yellow]Secrets: KAGGLE_API_TOKEN[/]\n"
@@ -535,9 +631,9 @@ def _handle_push(args, results_dir):
         print(f"  1. Đã đẩy notebook: https://www.kaggle.com/code/{kernel}")
         print("  2. Kiểm tra GPU T4 x2, bật Internet, và thêm KAGGLE_API_TOKEN trong Add-ons -> Secrets (1 lần).")
         print("  3. Nếu cần chạy lại thủ công: Save Version -> Save & Run All, rồi chạy: python cli.py pull --wait")
-        for line in build_kaggle_checklist_lines(getattr(args, "stages", None), ckpt_ds):
+        for line in build_kaggle_checklist_lines(patch_info["stages"], ckpt_ds, data_type=patch_info["data_type"]):
             print(" ", line)
-    auto_sync_github(f"push Kaggle ({ds_label} | {st_label})")
+    auto_sync_github(f"push Kaggle ({patch_info['data_type']} | {ds_label} | {st_label})")
     return 0
 
 
@@ -547,14 +643,17 @@ def _handle_resume(args, results_dir):
     diag = diagnose_resume_state(results_dir, dataset=target_ds)
     if not diag.get("has_run"):
         raise ValueError(diag["reason"] + " Hãy chạy 'python cli.py push' hoặc 'stage-q' trước.")
-    _ui(f"Chẩn đoán tiến độ gần nhất ({diag['run_dir']}):", "bold cyan")
+    data_type = diag.get("data_type", "original")
+    _ui(f"Chẩn đoán tiến độ gần nhất ({diag['run_dir']}) [data_{data_type}]:", "bold cyan")
     for st_name, st_detail in diag["stages_done"].items():
         _ui(f"  • Stage {st_name.upper():<5}: {st_detail}", "white")
     _ui(f"  → {diag['reason']}", "yellow")
-    stages = args.stages or diag["pending_stages"] or list(VALID_STAGES)
+    stages = args.stages or diag["pending_stages"] or list(DEFAULT_STAGES_BY_DATA_TYPE[data_type])
     datasets = [target_ds] if target_ds else diag["datasets"]
+    validate_data_selection(data_type, datasets, stages, ROOT / "data")
     push_args = argparse.Namespace(
         kernel=args.kernel,
+        data_type=data_type,
         datasets=datasets,
         stages=stages,
         run_label=None,
@@ -598,11 +697,14 @@ def main(argv=None):
 
     commands.add_parser("flow", help="Vẽ sơ đồ luồng dữ liệu LLMxCPG (đầu vào & đầu ra từng Stage)")
 
-    push = commands.add_parser("push", help="Chọn Dataset / Stage / Limit và đẩy notebook lên Kaggle")
+    avail_ds_list = available_datasets() or ["primevul", "sven", "reposvul"]
+
+    push = commands.add_parser("push", help="Chọn Data Type / Dataset / Stage / Limit và đẩy notebook lên Kaggle")
     push.add_argument("--kernel", help="owner/notebook (mặc định lấy từ config.json)")
-    push.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, help="Chọn 1 hoặc nhiều tập: sven reposvul formai primevul")
-    push.add_argument("--stages", nargs="+", choices=VALID_STAGES, help="Chọn stage chạy trên Kaggle: q joern d (mặc định: cả 3)")
-    push.add_argument("--run-label", help="Tên lượt chạy (mặc định tự đặt theo --datasets)")
+    push.add_argument("--data-type", choices=DATA_TYPES, default=None, help="Loại data: original (data_original: Q->Joern->D) hoặc slice (data_slice: chỉ D)")
+    push.add_argument("--datasets", nargs="+", help=f"Chọn 1 hoặc nhiều tập (hiện có: {', '.join(avail_ds_list)})")
+    push.add_argument("--stages", nargs="+", choices=VALID_STAGES, help="Chọn stage chạy: q joern d (data_slice chỉ nhận d)")
+    push.add_argument("--run-label", help="Tên lượt chạy (mặc định tự đặt theo data-type & --datasets)")
     push.add_argument("--checkpoint-dataset", help="Dataset Kaggle tự đẩy checkpoint (owner/slug)")
     push.add_argument("--no-checkpoint", action="store_true", help="Tắt đẩy checkpoint lên Kaggle Dataset (CHECKPOINT_DATASET = None)")
     push.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=None, help="Bật/tắt AUTO_RESUME từ checkpoint gắn vào")
@@ -614,17 +716,19 @@ def main(argv=None):
     push.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     for cmd_name, cmd_help in (
-        ("stage-q", "Chỉ chạy Stage 1 (LLMxCPG-Q: sinh CPGQL) trên Kaggle"),
-        ("stage-joern", "Chỉ chạy Stage 2 (Joern: cắt Backward Slice) trên Kaggle"),
-        ("stage-d", "Chỉ chạy Stage 3 (LLMxCPG-D: chấm xác suất & Yes/No) trên Kaggle"),
-        ("run-all", "Chạy liền mạch Stage 1 (Q) -> Stage 2 (Joern) -> Stage 3 (D) -> Export"),
+        ("stage-q", "Chỉ chạy Stage 1 (LLMxCPG-Q: sinh CPGQL) trên Kaggle [chỉ data_original]"),
+        ("stage-joern", "Chỉ chạy Stage 2 (Joern: cắt Backward Slice) trên Kaggle [chỉ data_original]"),
+        ("stage-d", "Chỉ chạy Stage 3 (LLMxCPG-D: chấm xác suất & Yes/No) [data_original hoặc data_slice]"),
+        ("run-all", "Chạy trọn luồng theo loại data (data_original: Q->Joern->D; data_slice: D)"),
     ):
         st_cmd = commands.add_parser(cmd_name, help=cmd_help)
         st_cmd.add_argument("--kernel", help="owner/notebook (mặc định lấy từ config.json)")
-        st_cmd.add_argument("--datasets", nargs="+", choices=VALID_DATASETS, required=False, default=["primevul"], help="Chọn tập TEST")
+        st_cmd.add_argument("--data-type", choices=DATA_TYPES, default=None, help="Loại data: original (data_original) hoặc slice (data_slice)")
+        st_cmd.add_argument("--datasets", nargs="+", required=False, default=None, help=f"Chọn tập TEST (mặc định theo mode hiện tại; hiện có: {', '.join(avail_ds_list)})")
         st_cmd.add_argument("--limit", type=int, help="Giới hạn số mẫu test nhanh")
         st_cmd.add_argument("--clear-limit", action="store_true", help="Chạy toàn bộ (LIMIT = None)")
-        st_cmd.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=(cmd_name in ("stage-joern", "stage-d")))
+        default_auto_res = True if cmd_name == "stage-joern" else (None if cmd_name == "stage-d" else False)
+        st_cmd.add_argument("--auto-resume", action=argparse.BooleanOptionalAction, default=default_auto_res)
         st_cmd.add_argument("--retry-q-errors", action=argparse.BooleanOptionalAction, default=False)
         st_cmd.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật notebook, chưa push")
         st_cmd.add_argument("--skip-dataset-sync", action="store_true")
@@ -632,7 +736,7 @@ def main(argv=None):
 
     resume_cmd = commands.add_parser("resume", help="Chẩn đoán stage còn dở từ kết quả gần nhất và đẩy tiếp lên Kaggle")
     resume_cmd.add_argument("--kernel", help="owner/notebook")
-    resume_cmd.add_argument("--dataset", choices=VALID_DATASETS, help="Chọn dataset cụ thể cần resume (mặc định: lượt mới nhất)")
+    resume_cmd.add_argument("--dataset", help="Chọn dataset cụ thể cần resume (mặc định: lượt mới nhất)")
     resume_cmd.add_argument("--stages", nargs="+", choices=VALID_STAGES, help="Ghi đè danh sách stage chạy tiếp (q joern d)")
     resume_cmd.add_argument("--checkpoint-dataset", help="Checkpoint Dataset (owner/slug)")
     resume_cmd.add_argument("--retry-q-errors", action="store_true", help="Chạy lại cả các mẫu bị q_error")
@@ -665,7 +769,7 @@ def main(argv=None):
     clean_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     insp_cmd = commands.add_parser("inspect", help="Quan sát Query CPGQL (Stage 1), Slice (Stage 2) và Logits (Stage 3)")
-    insp_cmd.add_argument("--dataset", choices=VALID_DATASETS, help="Lọc theo dataset")
+    insp_cmd.add_argument("--dataset", help="Lọc theo dataset")
     insp_cmd.add_argument("--status", help="Lọc theo trạng thái (ok, queries_ready, no_paths, q_error...)")
     insp_cmd.add_argument("--sample", help="Số thứ tự (#) hoặc tên file nguồn muốn xem chi tiết")
     insp_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
@@ -677,11 +781,16 @@ def main(argv=None):
     auth.add_argument("--username", help="Kaggle username")
     auth.add_argument("--key", help="Kaggle API token")
 
-    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset, auto-sync")
+    cfg_cmd = commands.add_parser("config", help="Xem hoặc cập nhật kernel, bundle-dataset, checkpoint-dataset, data-type, auto-sync")
     cfg_cmd.add_argument("--kernel", help="owner/notebook hoặc URL Kaggle")
     cfg_cmd.add_argument("--bundle-dataset", help="Dataset chứa llmxcpg_full_pipeline_bundle.zip (owner/slug)")
     cfg_cmd.add_argument("--checkpoint-dataset", help="Dataset lưu checkpoint tự động (owner/slug, hoặc rỗng để tắt)")
+    cfg_cmd.add_argument("--data-type", choices=DATA_TYPES, help="Chế độ data mặc định: original (data_original) hoặc slice (data_slice)")
     cfg_cmd.add_argument("--auto-sync", choices=("on", "off"), help="Bật/tắt tự động commit & push GitHub sau build/push/pull/report")
+
+    data_cmd = commands.add_parser("data", help="Xem hoặc chuyển loại dữ liệu (data_original <-> data_slice)")
+    data_cmd.add_argument("mode", nargs="?", choices=("original", "slice", "data_original", "data_slice"),
+                          help="Chọn original (data_original) hoặc slice (data_slice)")
 
     commands.add_parser("build", help="Đồng bộ code reproduction/, prompts/, queries/ vào bundle ZIP")
     rst_cmd = commands.add_parser("reset", help="Xóa thông tin cấu hình Kaggle & đặt lại notebook/metadata sạch để đẩy lên GitHub")
@@ -694,7 +803,7 @@ def main(argv=None):
     id_cmd.add_argument("--unset", action="store_true", help="Xóa khóa --local và quay về dùng git global")
 
     commands.add_parser("sync", help="Kiểm tra danh tính commit, commit thay đổi và đẩy lên GitHub")
-    commands.add_parser("remote", help="Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull")
+    commands.add_parser("remote", aliases=["update"], help="Kiểm tra remote Git có code mới và chọn Fetch / Merge / Pull")
     commands.add_parser("deps", aliases=["install-deps"], help="Kiểm tra thư viện Python / Git còn thiếu và tự động cài qua pip")
 
     raw_argv = sys.argv[1:] if argv is None else list(argv)
@@ -707,8 +816,8 @@ def main(argv=None):
                 "normalize_kernel": normalize_kernel,
                 "reset": reset_auth,
                 "setup_datasets": lambda: ensure_kaggle_datasets(kaggle_command()),
-                "push": lambda datasets, stages=None, auto_resume=False, retry_q_errors=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
-                    argparse.Namespace(kernel=None, datasets=datasets, stages=stages, run_label=None,
+                "push": lambda datasets, stages=None, data_type=None, auto_resume=None, retry_q_errors=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
+                    argparse.Namespace(kernel=None, data_type=data_type, datasets=datasets, stages=stages, run_label=None,
                                        checkpoint_dataset=None, no_checkpoint=False, auto_resume=auto_resume,
                                        retry_q_errors=retry_q_errors, limit=limit, clear_limit=clear_limit,
                                        dry_run=dry_run, skip_dataset_sync=True),
@@ -767,19 +876,38 @@ def main(argv=None):
             return 0
         if args.command == "config":
             return _handle_config(args)
+        if args.command == "data":
+            return _handle_data(args)
         if args.command == "push":
             return _handle_push(args, args.results_dir.resolve())
         if args.command in ("stage-q", "stage-joern", "stage-d", "run-all"):
-            stage_map = {
-                "stage-q": ["q"],
-                "stage-joern": ["joern"],
-                "stage-d": ["d"],
-                "run-all": list(VALID_STAGES),
-            }
+            req_dt = getattr(args, "data_type", None)
+            if args.command in ("stage-q", "stage-joern"):
+                if req_dt == "slice":
+                    raise ValueError(f"Lệnh '{args.command}' chỉ áp dụng cho data_original, không dùng cho data_slice.")
+                eff_dt = "original"
+                stages = ["q"] if args.command == "stage-q" else ["joern"]
+            elif args.command == "stage-d":
+                eff_dt = _infer_data_type(req_dt, ["d"], args.datasets, args.results_dir.resolve())
+                stages = ["d"]
+            else:
+                eff_dt = _infer_data_type(req_dt, None, args.datasets, args.results_dir.resolve())
+                stages = list(DEFAULT_STAGES_BY_DATA_TYPE[eff_dt])
+            eff_datasets = args.datasets
+            if eff_datasets is None:
+                avail_dt_ds = available_datasets(eff_dt, ROOT / "data")
+                cur_ds = current_notebook_target().get("datasets") or []
+                if cur_ds and all(d in avail_dt_ds for d in cur_ds):
+                    eff_datasets = cur_ds
+                elif "primevul" in avail_dt_ds:
+                    eff_datasets = ["primevul"]
+                elif avail_dt_ds:
+                    eff_datasets = [avail_dt_ds[0]]
             push_ns = argparse.Namespace(
                 kernel=args.kernel,
-                datasets=args.datasets,
-                stages=stage_map[args.command],
+                data_type=eff_dt,
+                datasets=eff_datasets,
+                stages=stages,
                 run_label=None,
                 checkpoint_dataset=None,
                 no_checkpoint=False,
@@ -810,10 +938,15 @@ def main(argv=None):
         if args.command == "sync":
             from src.git_identity import sync_github_repo
             return 0 if sync_github_repo(repo_dir=ROOT, interactive=True) else 1
-        if args.command == "remote":
-            from src.git_identity import check_remote_updates
+        if args.command in ("remote", "update"):
+            from src.git_identity import check_remote_updates, snapshot_cli_code_files
             is_tty = sys.stdin.isatty()
+            before_code = snapshot_cli_code_files(ROOT)
             check_remote_updates(repo_dir=ROOT, interactive=is_tty, show_uptodate=True, timeout=15, allow_manual_fetch_fallback=is_tty)
+            after_code = snapshot_cli_code_files(ROOT)
+            changed_py = sorted(k for k in set(before_code) | set(after_code) if before_code.get(k) != after_code.get(k))
+            if changed_py:
+                _ui(f"✔ Đã cập nhật {len(changed_py)} file Python ({', '.join(changed_py[:5])}{'...' if len(changed_py) > 5 else ''}).", "cyan")
             return 0
         if args.command in ("deps", "install-deps"):
             from src.env_deps import check_and_offer_dependencies

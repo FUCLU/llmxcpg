@@ -61,6 +61,7 @@ def diagnose_resume_state(results_dir: Path, dataset: str | None = None) -> dict
             "reason": f"Thiếu suite_metrics.json trong {run_dir}.",
         }
 
+    data_type = metrics.get("data_type", "original")
     datasets = list(metrics.get("selected_datasets") or metrics.get("datasets", {}).keys())
     ds_map = metrics.get("datasets", {})
     q_comp = sum(int(v.get("pipeline_stages", {}).get("q", {}).get("completed_sources", 0)) for v in ds_map.values())
@@ -76,36 +77,50 @@ def diagnose_resume_state(results_dir: Path, dataset: str | None = None) -> dict
     gen_slices = int(metrics.get("generated_slices", 0))
     cls_slices = int(metrics.get("classified_slices", 0))
 
-    pending = []
-    if (q_comp + q_err) < q_tot:
-        pending.append("q")
-    if pending or (j_comp + j_err) < q_comp:
-        pending.append("joern")
-    if pending or cls_slices < gen_slices or d_err > 0:
-        pending.append("d")
-    if not pending:
-        pending = ["q", "joern", "d"] if q_err > 0 else []
-
-    if (q_comp + q_err) < q_tot:
-        reason = f"Stage 1 (Q) mới xong {q_comp}/{q_tot} (lỗi {q_err}); tiếp tục từ Stage Q → Joern → D."
-    elif (j_comp + j_err) < q_comp:
-        reason = f"Stage 1 (Q) đã xong ({q_comp}/{q_tot}), Stage 2 (Joern) mới xong {j_comp}/{q_comp}; tiếp tục từ Stage Joern → D."
-    elif cls_slices < gen_slices or d_err > 0:
-        reason = f"Stage 2 (Joern) đã xong ({gen_slices} slices), Stage 3 (D) mới chấm {cls_slices}/{gen_slices}; tiếp tục Stage D."
-    elif q_err > 0:
-        reason = f"Đã chạy qua cả 3 stage nhưng còn {q_err} mẫu q_error (và {no_paths} mẫu no_paths). Có thể bật retry_q_errors để thử lại q_error."
+    if data_type == "slice":
+        pending = ["d"] if (cls_slices < gen_slices or d_err > 0 or d_comp < q_tot) else []
+        if pending:
+            reason = f"Data cắt (data_slice): Stage 3 (D) mới chấm {cls_slices}/{gen_slices} slice ({d_comp}/{q_tot} file); tiếp tục Stage D."
+        else:
+            reason = "Data cắt (data_slice): Stage 3 (D) đã hoàn tất toàn bộ."
+        stages_done = {
+            "q": "Bỏ qua (data_slice)",
+            "joern": f"Cắt sẵn ({gen_slices} slices)",
+            "d": f"{d_comp}/{q_tot} ({cls_slices}/{gen_slices} slices, err {d_err})",
+        }
     else:
-        reason = "Tất cả dataset & stage của lượt gần nhất đã hoàn tất."
+        pending = []
+        if (q_comp + q_err) < q_tot:
+            pending.append("q")
+        if pending or (j_comp + j_err) < q_comp:
+            pending.append("joern")
+        if pending or cls_slices < gen_slices or d_err > 0:
+            pending.append("d")
+        if not pending:
+            pending = ["q", "joern", "d"] if q_err > 0 else []
+
+        if (q_comp + q_err) < q_tot:
+            reason = f"Stage 1 (Q) mới xong {q_comp}/{q_tot} (lỗi {q_err}); tiếp tục từ Stage Q → Joern → D."
+        elif (j_comp + j_err) < q_comp:
+            reason = f"Stage 1 (Q) đã xong ({q_comp}/{q_tot}), Stage 2 (Joern) mới xong {j_comp}/{q_comp}; tiếp tục từ Stage Joern → D."
+        elif cls_slices < gen_slices or d_err > 0:
+            reason = f"Stage 2 (Joern) đã xong ({gen_slices} slices), Stage 3 (D) mới chấm {cls_slices}/{gen_slices}; tiếp tục Stage D."
+        elif q_err > 0:
+            reason = f"Đã chạy qua cả 3 stage nhưng còn {q_err} mẫu q_error (và {no_paths} mẫu no_paths). Có thể bật retry_q_errors để thử lại q_error."
+        else:
+            reason = "Tất cả dataset & stage của lượt gần nhất đã hoàn tất."
+        stages_done = {
+            "q": f"{q_comp}/{q_tot} (err {q_err})",
+            "joern": f"{j_comp}/{q_comp} (0-path {no_paths}, err {j_err}, {gen_slices} slices)",
+            "d": f"{d_comp}/{q_tot} ({cls_slices}/{gen_slices} slices, err {d_err})",
+        }
 
     return {
         "has_run": True,
         "run_dir": str(run_dir),
+        "data_type": data_type,
         "datasets": datasets,
-        "stages_done": {
-            "q": f"{q_comp}/{q_tot} (err {q_err})",
-            "joern": f"{j_comp}/{q_comp} (0-path {no_paths}, err {j_err}, {gen_slices} slices)",
-            "d": f"{d_comp}/{q_tot} ({cls_slices}/{gen_slices} slices, err {d_err})",
-        },
+        "stages_done": stages_done,
         "pending_stages": pending,
         "q_errors": q_err,
         "no_paths": no_paths,
@@ -164,6 +179,9 @@ def _show_single_sample_detail(item: dict) -> None:
         if len(src_lines) > 15:
             print(f"  ... (+{len(src_lines) - 15} dòng nữa)")
 
+    s_data = _read_json(sdir / "slices.json")
+    is_pre_sliced = isinstance(s_data, dict) and bool(s_data.get("pre_sliced"))
+
     q_data = _read_json(sdir / "queries.json")
     print("\n--- [Stage 1 - LLMxCPG-Q] CPGQL Queries ---")
     if isinstance(q_data, dict) and q_data.get("queries"):
@@ -172,14 +190,18 @@ def _show_single_sample_detail(item: dict) -> None:
     elif (_read_json(sdir / "q_error.json")):
         q_err = _read_json(sdir / "q_error.json")
         print(f"  LỖI Q: {q_err.get('error')}")
+    elif is_pre_sliced:
+        print("  (Bỏ qua Stage 1 — dùng dữ liệu data_slice đã cắt sẵn)")
     else:
         print("  (Chưa có queries.json)")
 
-    s_data = _read_json(sdir / "slices.json")
     print("\n--- [Stage 2 - Joern] Backward Slices ---")
     if isinstance(s_data, dict):
         slices = s_data.get("slices", [])
-        print(f"  Trạng thái Joern: {s_data.get('status')} | Tổng số slice: {len(slices)}")
+        if is_pre_sliced:
+            print(f"  Nguồn slice: data_slice (cắt sẵn) | Tổng số slice: {len(slices)}")
+        else:
+            print(f"  Trạng thái Joern: {s_data.get('status')} | Tổng số slice: {len(slices)}")
         for sl in slices[:3]:
             lines_list = sl.get("context_lines", [])
             print(f"\n  [Slice path-{sl.get('path_index')}] ({len(lines_list)} dòng: {lines_list[:12]}{'...' if len(lines_list) > 12 else ''})")
@@ -216,6 +238,13 @@ def inspect_run_samples(results_dir: Path, dataset: str | None = None,
                         interactive: bool = False) -> int:
     """List samples and inspect Stage 1 queries, Stage 2 slices, and Stage 3 logits."""
     run_dir = latest_run_dir(results_dir)
+    if dataset:
+        ds_ok = False
+        if run_dir:
+            m = _read_json(run_dir / "suite_metrics.json")
+            ds_ok = isinstance(m, dict) and any(k.lower() == dataset.lower() for k in (m.get("datasets") or {}))
+        if not ds_ok:
+            run_dir = latest_run_dir(results_dir, dataset=dataset) or run_dir
     if not run_dir:
         print("Chưa có lượt chạy nào trong results/latest.json.")
         return 1
