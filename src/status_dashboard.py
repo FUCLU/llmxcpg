@@ -311,12 +311,28 @@ def render_flow_diagram() -> int:
             "bold bright_green",
         ),
         (
-            "2. Khác biệt ở bước đánh giá cuối (Paper vs Repo tái hiện)",
+            "2. Tại Stage 3 (LLMxCPG-D): Chấm độc lập từng slice",
             [
-                ("Mức Slice (Paper Tables 3, 5, 7)", "Trong bài báo, LLMxCPG-D chủ yếu được chấm trực tiếp trên từng lát cắt riêng lẻ (Per-Slice)."),
-                ("Mức File nguồn (max P(Yes))", "Khi chạy thực tế từ 1 file ➔ N slice ➔ D chấm từng slice, Stage 4 gom tất cả slice cùng file_name bằng max P(Yes) >= γ để ra 1 nhãn cuối cho cả file nguồn (chỉ cần ≥ 1 lát cắt nguy hiểm ➔ file là Yes), đồng thời vẫn giữ bảng Mức Slice để đối chiếu paper."),
+                ("Đầu vào & tính xác suất", "LLMxCPG-D chỉ nhận từng slice riêng lẻ (slice-<i>.c), trích logits của 2 token 'Yes'/'No' rồi chạy softmax để ra P(Yes) ∈ [0, 1]."),
+                ("Gán nhãn từng slice", "Nếu P(Yes) >= γ (PrimeVul 0.594, SVEN 0.334, ReposVul 0.193) thì nhãn slice = 1 (Yes), ngược lại = 0 (No); toàn bộ được lưu vào slice_predictions.json."),
             ],
             "bold bright_yellow",
+        ),
+        (
+            "3. Tại Stage 4 (Export & Report): Chấm điểm song song 2 cấp",
+            [
+                ("Mức Slice (Paper Tables 3, 5, 7)", "Chấm trực tiếp từng slice trong slice_predictions.json để đối chiếu với paper. Lưu ý: ở Luồng 1 (data_original), các slice cùng file tạm kế thừa true_label chung của file gốc; nếu 1 file lỗi cắt ra nhiều slice phụ vô hại, Recall mức slice có thể bị kéo xuống."),
+                ("Mức File nguồn (Gộp max P(Yes))", "Gom tất cả slice có cùng file_name bằng P_file(Yes) = max P(Yes); chỉ cần ít nhất 1 slice có P(Yes) >= γ là cả file được kết luận Yes (1 phiếu duy nhất vào bảng chính cho mỗi file nguồn)."),
+            ],
+            "bold bright_cyan",
+        ),
+        (
+            "4. Xử lý mẫu lỗi / không cắt được slice (Tách riêng vào Coverage)",
+            [
+                ("Không ép mẫu lỗi thành No", "File bị q_error, no_paths (0 slice), joern_error hoặc d_error mang status != 'ok' — hoàn toàn không bị tính làm TN hay FN giả."),
+                ("Tách bạch 2 chỉ số", "Prec / Recall / F1 / Acc / FPR chỉ tính trên các mẫu status == 'ok', còn tỷ lệ rơi rụng thể hiện ở Cov (OK / Tổng) và liệt kê chi tiết trong unclassified_sources.csv."),
+            ],
+            "bold bright_magenta",
         ),
     ]
     try:
@@ -330,7 +346,7 @@ def render_flow_diagram() -> int:
         console.print(Panel(body, title="[bold cyan]SƠ ĐỒ LUỒNG DỮ LIỆU & PHÁT HIỆN LỖ HỔNG (LLMxCPG)[/]",
                             border_style="cyan", box=box.ROUNDED))
         console.print()
-        console.print("[bold bright_white underline]GIẢI THÍCH CƠ CHẾ CẮT SLICE & GỘP KẾT QUẢ[/]")
+        console.print("[bold bright_white underline]GIẢI THÍCH CƠ CHẾ CẮT SLICE & ĐÁNH GIÁ KẾT QUẢ[/]")
         for sec_title, items, sec_style in detail_sections:
             console.print(f"\n[{sec_style}]{_esc(sec_title)}[/]")
             for term, desc in items:
@@ -341,7 +357,7 @@ def render_flow_diagram() -> int:
         import re
         plain = [re.sub(r"\[/?[^\]]+\]", "", line) for line in diagram_lines]
         print("\n" + "\n".join(plain) + "\n\n" + "\n".join(notes) + "\n")
-        print("=== GIẢI THÍCH CƠ CHẾ CẮT SLICE & GỘP KẾT QUẢ ===")
+        print("=== GIẢI THÍCH CƠ CHẾ CẮT SLICE & ĐÁNH GIÁ KẾT QUẢ ===")
         for sec_title, items, _ in detail_sections:
             print(f"\n{sec_title}")
             for term, desc in items:
