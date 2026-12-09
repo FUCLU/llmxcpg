@@ -10,6 +10,7 @@ config.json
 kaggle.json
 notebooks/kernel-metadata.json
 notebooks/.kaggle_build/
+data/llmxcpg_full_pipeline_bundle.zip
 access_token
 oauth_access_token.json
 .DS_Store

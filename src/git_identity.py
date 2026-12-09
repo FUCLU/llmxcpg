@@ -1273,10 +1273,10 @@ def snapshot_cli_code_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]
 
 
 def snapshot_workspace_data_files(repo_dir: Path = ROOT) -> dict[str, tuple[int, int]]:
-    """Capture (mtime_ns, size) of dataset JSONs, bundle ZIP, prompts, and notebook config."""
+    """Capture (mtime_ns, size) of tracked dataset JSONs, prompts, and template notebook."""
     root = Path(repo_dir)
     tracked: list[Path] = []
-    for rel in ("data/llmxcpg_full_pipeline_bundle.zip", "notebooks/llmxcpg_full_pipeline.ipynb"):
+    for rel in ("notebooks/llmxcpg_full_pipeline.ipynb",):
         p = root / rel
         if p.is_file():
             tracked.append(p)

@@ -61,6 +61,8 @@ def cmd_audit() -> int:
     from reproduction.audit_results import audit
 
     bundle = ROOT / "data/llmxcpg_full_pipeline_bundle.zip"
+    if not bundle.is_file():
+        rebuild_bundle()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_code = Path(tmp)
         with zipfile.ZipFile(bundle, "r") as zf:
