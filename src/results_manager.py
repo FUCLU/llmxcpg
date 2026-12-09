@@ -46,6 +46,15 @@ def _latest_run_path(results_dir: Path) -> Path | None:
     return Path(raw).resolve() if raw and Path(raw).is_dir() else None
 
 
+def _active_target_meta() -> dict:
+    """Safely read current active notebook target (data_type/datasets/stages) from config.json."""
+    try:
+        from src.kaggle_bridge import current_notebook_target
+        return current_notebook_target()
+    except Exception:
+        return {"data_type": None, "datasets": [], "stages": []}
+
+
 def discover_runs(results_dir: Path) -> list[dict]:
     """Find all unique downloaded Kaggle run directories (supporting both current and legacy layouts)."""
     results_dir = Path(results_dir)
@@ -114,26 +123,10 @@ def discover_runs(results_dir: Path) -> list[dict]:
     return runs
 
 
-def collect_combined_metrics(results_dir: Path) -> tuple[dict | None, dict[str, dict]]:
-    """Aggregate the latest downloaded metrics for each dataset across separate runs."""
-    runs = discover_runs(results_dir)
-    if not runs:
-        return None, {}
-
-    latest_by_ds: dict[str, dict] = {}
-    for run in runs:
-        ds_dict = run["metrics"].get("datasets", {})
-        for ds_name, ds_metrics in ds_dict.items():
-            if ds_name in latest_by_ds:
-                continue
-            latest_by_ds[ds_name] = {
-                "run_dir": str(run["run_dir"]),
-                "stamp": run["stamp"],
-                "metrics": ds_metrics,
-            }
-
+def _build_combined_metrics(latest_by_ds: dict[str, dict], scope: str = "combined_latest_per_dataset") -> dict | None:
+    """Aggregate per-dataset source metrics into one unified summary dict."""
     if not latest_by_ds:
-        return None, {}
+        return None
 
     order = [d for d in ("primevul", "sven", "formai", "reposvul", "pkco") if d in latest_by_ds]
     for d in latest_by_ds:
@@ -153,9 +146,11 @@ def collect_combined_metrics(results_dir: Path) -> tuple[dict | None, dict[str, 
     for m in datasets.values():
         status_counts.update(m.get("status_counts") or {})
 
-    combined = {
-        "scope": "combined_latest_per_dataset",
+    modes_present = sorted({latest_by_ds[d].get("data_type") or datasets[d].get("data_type", "original") for d in order})
+    return {
+        "scope": scope,
         "training": False,
+        "modes_present": modes_present,
         "selected_datasets": order,
         "datasets": datasets,
         "planned_source_samples": planned,
@@ -175,9 +170,41 @@ def collect_combined_metrics(results_dir: Path) -> tuple[dict | None, dict[str, 
         "processing_completed": all(bool(m.get("processing_completed")) for m in datasets.values()),
         "generated_slices": sum(int(m.get("generated_slices", 0)) for m in datasets.values()),
         "classified_slices": sum(int(m.get("classified_slices", 0)) for m in datasets.values()),
-        "sources_by_dataset": {d: {"run_dir": latest_by_ds[d]["run_dir"], "stamp": latest_by_ds[d]["stamp"]} for d in order},
+        "sources_by_dataset": {
+            d: {
+                "run_dir": latest_by_ds[d]["run_dir"],
+                "stamp": latest_by_ds[d]["stamp"],
+                "data_type": latest_by_ds[d].get("data_type") or datasets[d].get("data_type", "original"),
+            }
+            for d in order
+        },
     }
-    return combined, latest_by_ds
+
+
+def collect_combined_metrics(results_dir: Path, data_type: str | None = None) -> tuple[dict | None, dict[str, dict]]:
+    """Aggregate the latest downloaded metrics for each dataset (optionally filtered to one data_type)."""
+    runs = discover_runs(results_dir)
+    if data_type in ("original", "slice"):
+        runs = [r for r in runs if r.get("data_type", "original") == data_type]
+    if not runs:
+        return None, {}
+
+    latest_by_ds: dict[str, dict] = {}
+    for run in runs:
+        dt = run.get("data_type", "original")
+        ds_dict = run["metrics"].get("datasets", {})
+        for ds_name, ds_metrics in ds_dict.items():
+            if ds_name in latest_by_ds:
+                continue
+            latest_by_ds[ds_name] = {
+                "run_dir": str(run["run_dir"]),
+                "stamp": run["stamp"],
+                "data_type": dt,
+                "metrics": ds_metrics,
+            }
+
+    scope = f"combined_{data_type}" if data_type in ("original", "slice") else "combined_latest_per_dataset"
+    return _build_combined_metrics(latest_by_ds, scope=scope), latest_by_ds
 
 
 def collect_runs_by_mode(results_dir: Path) -> dict[str, dict[str, dict]]:
@@ -237,8 +264,18 @@ def update_datasets_index(results_dir: Path) -> dict:
         return {"updated_at": datetime.now().astimezone().isoformat(), "datasets": {}}
 
     by_mode = collect_runs_by_mode(results_dir)
+    active_meta = _active_target_meta()
+    active_dt = active_meta.get("data_type")
+    mode_combined = {
+        dt: _build_combined_metrics(ds_map, scope=f"combined_{dt}")
+        for dt, ds_map in by_mode.items()
+        if ds_map
+    }
+    primary_combined = mode_combined.get(active_dt) or combined
+
     index = {
         "updated_at": datetime.now().astimezone().isoformat(),
+        "active_data_type": active_dt,
         "datasets": {
             ds: {
                 "run_dir": info["run_dir"],
@@ -271,10 +308,18 @@ def update_datasets_index(results_dir: Path) -> dict:
         },
     }
     write_json(results_dir / "datasets_index.json", index)
-    table = result_table(combined)
-    table["sources_by_dataset"] = combined["sources_by_dataset"]
+    table = result_table(primary_combined)
+    table["active_data_type"] = active_dt
+    table["modes_present"] = primary_combined.get("modes_present", [])
+    table["sources_by_dataset"] = primary_combined["sources_by_dataset"]
+    table["by_mode"] = {
+        dt: {**result_table(mc), "sources_by_dataset": mc["sources_by_dataset"]}
+        for dt, mc in mode_combined.items()
+        if mc
+    }
     write_json(results_dir / "combined_table.json", table)
     paper = build_paper_report(latest_by_ds, by_mode)
+    paper["active_data_type"] = active_dt
     write_json(results_dir / "paper_metrics.json", paper)
     return index
 
@@ -340,13 +385,26 @@ def _fmt_num(val, suffix: str = "") -> str:
     return "N/A" if val is None else f"{val}{suffix}"
 
 
+def _iter_mode_paper_entries(paper: dict) -> list[tuple[str, str, dict]]:
+    """Return ordered (data_type, dataset, paper_entry) across both original and slice modes."""
+    by_mode = paper.get("by_mode") or {}
+    entries: list[tuple[str, str, dict]] = []
+    for dt in ("original", "slice"):
+        for ds_name, item in (by_mode.get(dt) or {}).items():
+            entries.append((dt, ds_name, item["paper"]))
+    if entries:
+        return entries
+    return [(d_info.get("data_type", "original"), ds_name, d_info) for ds_name, d_info in (paper.get("per_dataset") or {}).items()]
+
+
 def _build_paper_markdown_sections(paper: dict) -> list[str]:
     lines: list[str] = []
     per_ds = paper.get("per_dataset") or {}
-    sl_tot = paper.get("slice_total")
+    mode_entries = _iter_mode_paper_entries(paper)
+    sl_by_mode = paper.get("slice_total_by_mode") or {}
 
     # Per-slice metrics (Paper Tables 3, 5, 7)
-    if per_ds:
+    if mode_entries:
         lines.extend([
             "",
             "## 2. Kết Quả Mức Slice (Per-Slice — Đối chiếu Paper Tables 3, 5, 7)",
@@ -354,22 +412,25 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
             "| Dataset | Mode | Precision | Recall | F1-Score | Accuracy | FPR | Slice OK / Tổng | Slice Cov |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|",
         ])
-        for ds_name, d_info in per_ds.items():
+        for dt, ds_name, d_info in mode_entries:
             sm = d_info["slice_metrics"]
             lines.append(
-                f"| {ds_name.upper()} | `{d_info['data_type']}` | {_fmt_pct(sm.get('precision'))} | {_fmt_pct(sm.get('recall'))} | "
+                f"| {ds_name.upper()} | `{dt}` | {_fmt_pct(sm.get('precision'))} | {_fmt_pct(sm.get('recall'))} | "
                 f"{_fmt_pct(sm.get('f1'))} | {_fmt_pct(sm.get('accuracy'))} | {_fmt_pct(sm.get('fpr'))} | "
                 f"{sm['classified_slices']}/{sm['generated_slices']} | {_fmt_pct(sm.get('slice_coverage'))} |"
             )
-        if sl_tot:
-            lines.append(
-                f"| **TOTAL (micro)** | - | {_fmt_pct(sl_tot.get('precision'))} | {_fmt_pct(sl_tot.get('recall'))} | "
-                f"{_fmt_pct(sl_tot.get('f1'))} | {_fmt_pct(sl_tot.get('accuracy'))} | {_fmt_pct(sl_tot.get('fpr'))} | "
-                f"{sl_tot['classified_slices']}/{sl_tot['generated_slices']} | {_fmt_pct(sl_tot.get('slice_coverage'))} |"
-            )
+        for dt in ("original", "slice"):
+            sl_m = sl_by_mode.get(dt)
+            ds_cnt = len((paper.get("by_mode") or {}).get(dt) or {})
+            if sl_m and ds_cnt > 1:
+                lines.append(
+                    f"| **TOTAL ({dt})** | `{dt}` | {_fmt_pct(sl_m.get('precision'))} | {_fmt_pct(sl_m.get('recall'))} | "
+                    f"{_fmt_pct(sl_m.get('f1'))} | {_fmt_pct(sl_m.get('accuracy'))} | {_fmt_pct(sl_m.get('fpr'))} | "
+                    f"{sl_m['classified_slices']}/{sl_m['generated_slices']} | {_fmt_pct(sl_m.get('slice_coverage'))} |"
+                )
 
     # Stage Q / Joern & Code Reduction (Paper Section 4.3.1)
-    if per_ds:
+    if mode_entries:
         lines.extend([
             "",
             "## 3. Chất Lượng Stage Q / Joern & Tỷ Lệ Nén Code (Code Reduction %)",
@@ -377,12 +438,12 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
             "| Dataset | Mode | Stage Q | Stage Joern | Tổng Slice | LOC Gốc TB | LOC Slice TB | Giảm Dòng | Giảm Ký Tự |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|",
         ])
-        for ds_name, d_info in per_ds.items():
+        for dt, ds_name, d_info in mode_entries:
             sp = d_info["slicing_pipeline"]
             q_txt = "SKIP (slice)" if sp["q_skipped"] else f"{sp['q_ok']}/{sp['q_total']} (err {sp['q_error']})"
             j_txt = f"PRE-SLICE ({sp['generated_slices']})" if sp["pre_sliced"] else f"{sp['joern_ok']}/{sp['joern_total']} (0-path {sp['no_paths']})"
             lines.append(
-                f"| {ds_name.upper()} | `{d_info['data_type']}` | {q_txt} | {j_txt} | {sp['generated_slices']} | "
+                f"| {ds_name.upper()} | `{dt}` | {q_txt} | {j_txt} | {sp['generated_slices']} | "
                 f"{_fmt_num(sp.get('avg_orig_loc'))} | {_fmt_num(sp.get('avg_slice_loc'))} | "
                 f"{_fmt_pct(sp.get('line_reduction_pct'))} | {_fmt_pct(sp.get('char_reduction_pct'))} |"
             )
@@ -397,8 +458,12 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
             "| Dataset | Chế độ | Nguồn OK/Tổng | Acc (File) | F1 (File) | FPR (File) | Acc (Slice) | F1 (Slice) | Giảm Dòng | Lượt chạy |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
         ])
+        mismatched_comps = []
         for comp in comparisons:
             ds_u = comp["dataset"].upper()
+            matched = comp.get("matched") or {}
+            if matched.get("is_mismatch"):
+                mismatched_comps.append(comp)
             for mode_lbl in ("original", "slice"):
                 item = comp[mode_lbl]
                 src_m, sl_m, sp_m = item["source"], item["slice"], item["slicing"]
@@ -408,6 +473,27 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
                     f"{_fmt_pct(sl_m.get('accuracy'))} | {_fmt_pct(sl_m.get('f1'))} | "
                     f"{_fmt_pct(sp_m.get('line_reduction_pct'))} | `{item['stamp']}` |"
                 )
+        if mismatched_comps:
+            lines.extend([
+                "",
+                "### Đối Chiếu Công Bằng Trên Tập Mẫu Giao Chung (Khi `LIMIT`/Số Mẫu Lệch Nhau)",
+                "",
+                "| Dataset | Chế độ | Giao chung (OK/Chung) | Lệch gốc (orig vs slice) | Acc (Chung) | F1 (Chung) | Prec | Recall | FPR |",
+                "|---|---|---:|---|---:|---:|---:|---:|---:|",
+            ])
+            for comp in mismatched_comps:
+                ds_u = comp["dataset"].upper()
+                m_info = comp["matched"]
+                note = f"{m_info['original_total']} vs {m_info['slice_total']}"
+                for mode_lbl in ("original", "slice"):
+                    sub = m_info.get(mode_lbl)
+                    if not sub:
+                        continue
+                    lines.append(
+                        f"| {ds_u} | `{mode_lbl}` | {sub['classified']}/{m_info['common_sources']} | {note} | "
+                        f"{_fmt_pct(sub.get('accuracy'))} | {_fmt_pct(sub.get('f1'))} | "
+                        f"{_fmt_pct(sub.get('precision'))} | {_fmt_pct(sub.get('recall'))} | {_fmt_pct(sub.get('fpr'))} |"
+                    )
 
     # CWE Breakdown (Paper Tables 4 & 8)
     cwe_src = paper.get("cwe_source_total") or {}
@@ -476,50 +562,34 @@ def _build_paper_markdown_sections(paper: dict) -> list[str]:
     return lines
 
 
-def generate_markdown_summary(results_dir: Path) -> Path | None:
-    """Generate results/RESULTS_SUMMARY.md with source/slice metrics, CWE, complexity, comparisons, and threshold sweep."""
-    results_dir = Path(results_dir)
-    summary_path = results_dir / "RESULTS_SUMMARY.md"
-    combined, latest_by_ds = collect_combined_metrics(results_dir)
-    if not combined:
-        if summary_path.is_file():
-            summary_path.unlink(missing_ok=True)
-        return None
-
-    by_mode = collect_runs_by_mode(results_dir)
-    paper = build_paper_report(latest_by_ds, by_mode)
-    table = result_table(combined)
-    now_str = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
-    lines = [
-        "# LLMxCPG — Báo Cáo Kết Quả Thực Nghiệm (Tổng Hợp Theo Paper)",
+def _render_source_summary_md(heading: str, combined_m: dict, src_info_map: dict[str, dict]) -> list[str]:
+    """Render Markdown source-level metrics + confusion matrix tables for one mode summary."""
+    table = result_table(combined_m)
+    out = [
         "",
-        f"- **Cập nhật lúc:** `{now_str}`",
-        f"- **Trạng thái tổng thể:** `{table['status']}`",
-        f"- **Số tập đã có dữ liệu:** `{len(latest_by_ds)}` ({', '.join(d.upper() for d in combined['selected_datasets'])})",
-        f"- **Độ phủ phân loại (Coverage theo file):** `{combined['classified_source_samples']}/{combined['planned_source_samples']}` ({_fmt_pct(combined['classified_coverage'])})",
+        heading,
         "",
-        "## 1. Bảng Metrics Tổng Hợp (Mức File Nguồn — Max P(Yes))",
+        f"- **Trạng thái:** `{table['status']}` | **Độ phủ (Coverage):** `{combined_m['classified_source_samples']}/{combined_m['planned_source_samples']}` ({_fmt_pct(combined_m['classified_coverage'])})",
         "",
         "| Dataset | Precision | Recall | F1-Score | Accuracy | FPR | OK / Tổng | Coverage | Nguồn lượt chạy |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for row in table["rows"]:
         ds_key = row["Dataset"].lower()
-        src_stamp = latest_by_ds.get(ds_key, {}).get("stamp", "micro-total")
-        lines.append(
+        src_stamp = src_info_map.get(ds_key, {}).get("stamp", "micro-total")
+        out.append(
             f"| {row['Dataset']} | {_fmt_pct(row.get('Precision'))} | {_fmt_pct(row.get('Recall'))} | "
             f"{_fmt_pct(row.get('F1-Score'))} | {_fmt_pct(row.get('Accuracy'))} | {_fmt_pct(row.get('FPR'))} | "
             f"{row['Classified']}/{row['Planned']} | {_fmt_pct(row.get('Coverage'))} | `{src_stamp}` |"
         )
-
-    lines.extend([
+    out.extend([
         "",
         "### Confusion Matrix & Trạng Thái Từng Stage",
         "",
         "| Dataset | TP | FP | FN | TN | Stage Q | Stage Joern | Stage D | no_paths | q_error | joern_error | d_error |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
-    for ds_name, ds_m in combined["datasets"].items():
+    for ds_name, ds_m in combined_m["datasets"].items():
         cm = ds_m.get("confusion_matrix") or {}
         sc = ds_m.get("status_counts") or {}
         st = ds_m.get("pipeline_stages") or {}
@@ -529,12 +599,51 @@ def generate_markdown_summary(results_dir: Path) -> Path | None:
         is_slice = ds_m.get("data_type") == "slice" or q_s.get("skipped")
         q_cell = "SKIP (slice)" if is_slice else f"{q_s.get('completed_sources', 0)}/{q_s.get('total_sources', 0)}"
         j_cell = f"PRE-SLICE ({ds_m.get('generated_slices', 0)})" if is_slice else f"{j_s.get('completed_sources', 0)}/{j_s.get('total_sources', 0)}"
-        lines.append(
+        out.append(
             f"| {ds_name.upper()} | {cm.get('tp', 0)} | {cm.get('fp', 0)} | {cm.get('fn', 0)} | {cm.get('tn', 0)} | "
             f"{q_cell} | {j_cell} | "
             f"{d_s.get('completed_sources', 0)}/{d_s.get('total_sources', 0)} | "
             f"{sc.get('no_paths', 0)} | {sc.get('q_error', 0)} | {sc.get('joern_error', 0)} | {sc.get('d_error', 0)} |"
         )
+    return out
+
+
+def generate_markdown_summary(results_dir: Path) -> Path | None:
+    """Generate results/RESULTS_SUMMARY.md with per-mode source/slice metrics, CWE, complexity, comparisons, and threshold sweep."""
+    results_dir = Path(results_dir)
+    summary_path = results_dir / "RESULTS_SUMMARY.md"
+    combined, latest_by_ds = collect_combined_metrics(results_dir)
+    if not combined:
+        if summary_path.is_file():
+            summary_path.unlink(missing_ok=True)
+        return None
+
+    by_mode = collect_runs_by_mode(results_dir)
+    active_meta = _active_target_meta()
+    active_dt = active_meta.get("data_type")
+    active_ds = ", ".join(active_meta.get("datasets") or []) or "-"
+    paper = build_paper_report(latest_by_ds, by_mode)
+    now_str = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
+    present_modes = [dt for dt in ("original", "slice") if by_mode.get(dt)]
+    lines = [
+        "# LLMxCPG — Báo Cáo Kết Quả Thực Nghiệm (Tổng Hợp Theo Paper)",
+        "",
+        f"- **Cập nhật lúc:** `{now_str}`",
+        f"- **Cấu hình đang Active:** `data_{active_dt or 'unknown'}` ({active_ds})",
+        f"- **Chế độ dữ liệu hiện có trên máy:** {', '.join(f'`data_{m}`' for m in present_modes) or '`N/A`'}",
+    ]
+    for dt in present_modes:
+        ds_map = by_mode[dt]
+        mode_m = _build_combined_metrics(ds_map, scope=f"combined_{dt}")
+        if not mode_m:
+            continue
+        active_tag = " [ACTIVE]" if dt == active_dt else ""
+        sec_idx = "1A" if len(present_modes) > 1 and dt == "original" else ("1B" if len(present_modes) > 1 else "1")
+        lines.extend(_render_source_summary_md(
+            f"## {sec_idx}. Bảng Metrics Mức File Nguồn — Chế độ `data_{dt}`{active_tag} (Max P(Yes))",
+            mode_m,
+            ds_map,
+        ))
 
     lines.extend(_build_paper_markdown_sections(paper))
 
@@ -613,23 +722,29 @@ def _print_paper_tables(paper: dict) -> None:
         for r in rows:
             print(" | ".join(r))
 
+    mode_entries = _iter_mode_paper_entries(paper)
+    sl_by_mode = paper.get("slice_total_by_mode") or {}
+
     # 1. Per-slice metrics (Paper Tables 3, 5, 7)
     sl_rows = []
-    for ds_name, d_info in per_ds.items():
+    for dt, ds_name, d_info in mode_entries:
         sm = d_info["slice_metrics"]
         sl_rows.append([
-            ds_name.upper(), d_info["data_type"],
+            ds_name.upper(), dt,
             _fmt_pct(sm.get("precision")), _fmt_pct(sm.get("recall")),
             _fmt_pct(sm.get("f1")), _fmt_pct(sm.get("accuracy")), _fmt_pct(sm.get("fpr")),
             f"{sm['classified_slices']}/{sm['generated_slices']}", _fmt_pct(sm.get("slice_coverage")),
         ])
-    if sl_tot and len(per_ds) > 1:
-        sl_rows.append([
-            "TOTAL", "-",
-            _fmt_pct(sl_tot.get("precision")), _fmt_pct(sl_tot.get("recall")),
-            _fmt_pct(sl_tot.get("f1")), _fmt_pct(sl_tot.get("accuracy")), _fmt_pct(sl_tot.get("fpr")),
-            f"{sl_tot['classified_slices']}/{sl_tot['generated_slices']}", _fmt_pct(sl_tot.get("slice_coverage")),
-        ])
+    for dt in ("original", "slice"):
+        sl_m = sl_by_mode.get(dt)
+        ds_cnt = len((paper.get("by_mode") or {}).get(dt) or {})
+        if sl_m and ds_cnt > 1:
+            sl_rows.append([
+                f"TOTAL ({dt})", dt,
+                _fmt_pct(sl_m.get("precision")), _fmt_pct(sl_m.get("recall")),
+                _fmt_pct(sl_m.get("f1")), _fmt_pct(sl_m.get("accuracy")), _fmt_pct(sl_m.get("fpr")),
+                f"{sl_m['classified_slices']}/{sl_m['generated_slices']}", _fmt_pct(sl_m.get("slice_coverage")),
+            ])
     _emit_table(
         "KẾT QUẢ MỨC SLICE (Per-Slice — Đối chiếu Paper Tables 3, 5, 7)",
         [("Dataset", "left"), ("Mode", "center"), ("Prec", "right"), ("Recall", "right"), ("F1", "right"),
@@ -639,12 +754,12 @@ def _print_paper_tables(paper: dict) -> None:
 
     # 2. Query & Code Reduction (Paper Sec 4.3.1)
     red_rows = []
-    for ds_name, d_info in per_ds.items():
+    for dt, ds_name, d_info in mode_entries:
         sp = d_info["slicing_pipeline"]
         q_txt = "SKIP" if sp["q_skipped"] else f"{sp['q_ok']}/{sp['q_total']} (e={sp['q_error']})"
         j_txt = "PRE-SLICE" if sp["pre_sliced"] else f"{sp['joern_ok']}/{sp['joern_total']} (0p={sp['no_paths']})"
         red_rows.append([
-            ds_name.upper(), d_info["data_type"], q_txt, j_txt, str(sp["generated_slices"]),
+            ds_name.upper(), dt, q_txt, j_txt, str(sp["generated_slices"]),
             _fmt_num(sp.get("avg_orig_loc")), _fmt_num(sp.get("avg_slice_loc")),
             _fmt_pct(sp.get("line_reduction_pct")), _fmt_pct(sp.get("char_reduction_pct")),
         ])
@@ -657,6 +772,7 @@ def _print_paper_tables(paper: dict) -> None:
 
     # 3. Original vs Slice comparison (if both exist for any dataset)
     cmp_rows = []
+    matched_rows = []
     for comp in (paper.get("comparisons") or []):
         ds_u = comp["dataset"].upper()
         for mode_lbl in ("original", "slice"):
@@ -669,12 +785,31 @@ def _print_paper_tables(paper: dict) -> None:
                 _fmt_pct(sl_m.get("accuracy")), _fmt_pct(sl_m.get("f1")),
                 _fmt_pct(sp_m.get("line_reduction_pct")),
             ])
+        m_info = comp.get("matched") or {}
+        if m_info.get("is_mismatch"):
+            note = f"{m_info['original_total']} vs {m_info['slice_total']}"
+            for mode_lbl in ("original", "slice"):
+                sub = m_info.get(mode_lbl)
+                if not sub:
+                    continue
+                matched_rows.append([
+                    ds_u, mode_lbl, f"{sub['classified']}/{m_info['common_sources']}", note,
+                    _fmt_pct(sub.get("precision")), _fmt_pct(sub.get("recall")),
+                    _fmt_pct(sub.get("f1")), _fmt_pct(sub.get("accuracy")), _fmt_pct(sub.get("fpr")),
+                ])
     _emit_table(
         "SO SÁNH DATA_ORIGINAL vs DATA_SLICE (Paper Appendix C)",
         [("Dataset", "left"), ("Mode", "center"), ("File OK", "right"), ("Acc(File)", "right"), ("F1(File)", "right"),
          ("FPR(File)", "right"), ("Acc(Slice)", "right"), ("F1(Slice)", "right"), ("Giảm Dòng", "right")],
         cmp_rows,
     )
+    if matched_rows:
+        _emit_table(
+            "⚠ ĐỐI CHIẾU TẬP GIAO CHUNG (Do Số Mẫu Original vs Slice Lệch Nhau)",
+            [("Dataset", "left"), ("Mode", "center"), ("OK/Chung", "right"), ("Gốc (O vs S)", "center"),
+             ("Prec", "right"), ("Recall", "right"), ("F1", "right"), ("Acc", "right"), ("FPR", "right")],
+            matched_rows,
+        )
 
     # 4. CWE Breakdown (Paper Tables 4 & 8)
     cwe_src = paper.get("cwe_source_total") or {}
@@ -698,27 +833,27 @@ def _print_paper_tables(paper: dict) -> None:
 
     # 5. Complexity stats (LOC, CC, Functions, Branches, Nesting)
     cx_rows = []
-    for ds_name, d_info in per_ds.items():
+    for dt, ds_name, d_info in mode_entries:
         cx = d_info.get("complexity")
         if not cx:
             continue
         st = cx["stats"]
         cx_rows.append([
-            ds_name.upper(), str(cx["files_analyzed"]),
+            ds_name.upper(), dt, str(cx["files_analyzed"]),
             str(st["loc"]["mean"]), str(st["cc"]["mean"]),
             str(st["functions"]["mean"]), str(st["branches"]["mean"]),
             f"{st['nesting']['mean']} (max {st['nesting']['max']})",
         ])
     _emit_table(
         "ĐỘ PHỨC TẠP CODE GỐC (LOC, CC, Funcs, Branches, Nesting)",
-        [("Dataset", "left"), ("Files", "right"), ("LOC TB", "right"), ("CC TB", "right"),
+        [("Dataset", "left"), ("Mode", "center"), ("Files", "right"), ("LOC TB", "right"), ("CC TB", "right"),
          ("Funcs", "right"), ("Branches", "right"), ("Nesting", "right")],
         cx_rows,
     )
 
     # 6. Threshold calibration (Paper Fig. 7 & Appendix D)
     cal_rows = []
-    for ds_name, d_info in per_ds.items():
+    for dt, ds_name, d_info in mode_entries:
         cal = d_info.get("threshold_calibration") or {}
         for lvl in ("source", "slice"):
             sub = cal.get(lvl)
@@ -726,15 +861,15 @@ def _print_paper_tables(paper: dict) -> None:
                 continue
             p_r, b_a, b_f = sub["paper"], sub["best_accuracy"], sub["best_f1"]
             cal_rows.append([
-                ds_name.upper(), lvl,
+                ds_name.upper(), dt, lvl,
                 str(p_r["gamma"]), _fmt_pct(p_r.get("accuracy")), _fmt_pct(p_r.get("f1")),
                 str(b_a["gamma"]), _fmt_pct(b_a.get("accuracy")),
                 str(b_f["gamma"]), _fmt_pct(b_f.get("f1")),
             ])
     _emit_table(
         "KHẢO SÁT NGƯỠNG γ (Ngưỡng Paper vs Ngưỡng Tối Ưu — Appendix D)",
-        [("Dataset", "left"), ("Level", "center"), ("γ Paper", "right"), ("Acc@Paper", "right"), ("F1@Paper", "right"),
-         ("γ* Acc", "right"), ("Best Acc", "right"), ("γ* F1", "right"), ("Best F1", "right")],
+        [("Dataset", "left"), ("Mode", "center"), ("Level", "center"), ("γ Paper", "right"), ("Acc@Paper", "right"),
+         ("F1@Paper", "right"), ("γ* Acc", "right"), ("Best Acc", "right"), ("γ* F1", "right"), ("Best F1", "right")],
         cal_rows,
     )
 
@@ -763,33 +898,131 @@ def _print_paper_tables(paper: dict) -> None:
                 print(f"  • {term}: {desc}")
 
 
-def print_combined_report(results_dir: Path) -> int:
-    """Synchronize indexes with disk state, print latest & paper-aligned tables, and update RESULTS_SUMMARY.md."""
+def _runs_to_maps(runs: list[dict], dataset_filter: str | None = None) -> tuple[dict[str, dict], dict[str, dict[str, dict]]]:
+    """Build (latest_by_ds, by_mode) dictionaries from an ordered run list (optionally restricted to one dataset)."""
+    ds_target = dataset_filter.strip().lower() if dataset_filter else None
+    latest_by_ds: dict[str, dict] = {}
+    by_mode: dict[str, dict[str, dict]] = {"original": {}, "slice": {}}
+    for run in runs:
+        dt = run.get("data_type", "original")
+        ds_dict = run["metrics"].get("datasets", {})
+        for ds_name, ds_metrics in ds_dict.items():
+            if ds_target and ds_name.lower() != ds_target:
+                continue
+            entry = {
+                "run_dir": str(run["run_dir"]),
+                "stamp": run["stamp"],
+                "data_type": dt,
+                "metrics": ds_metrics,
+            }
+            if ds_name not in latest_by_ds:
+                latest_by_ds[ds_name] = entry
+            bucket = by_mode.setdefault(dt, {})
+            if ds_name not in bucket:
+                bucket[ds_name] = entry
+    return latest_by_ds, by_mode
+
+
+def print_combined_report(
+    results_dir: Path,
+    run_idx: int | None = None,
+    data_type: str | None = None,
+    dataset: str | None = None,
+) -> int:
+    """Synchronize indexes, render report tables (full workspace or filtered to a specific run/mode/dataset)."""
     results_dir = Path(results_dir)
     sync_results_state(results_dir)
-    runs = discover_runs(results_dir)
-    if not runs:
+    all_runs = discover_runs(results_dir)
+    if not all_runs:
         print("Chưa có kết quả nào trong results/.")
         return 1
+
+    ds_norm = dataset.strip().lower() if dataset else None
+    dt_norm = data_type.strip().lower() if data_type else None
+    is_filtered = any(x is not None for x in (run_idx, dt_norm, ds_norm))
+
+    if is_filtered:
+        selected_runs = list(all_runs)
+        if run_idx is not None:
+            selected_runs = [r for r in selected_runs if r["index"] == run_idx]
+            if not selected_runs:
+                print(f"✘ Không tìm thấy lượt chạy #{run_idx} trong results/. (Dùng 'runs' để xem danh sách.)")
+                return 1
+        if dt_norm in ("original", "slice"):
+            selected_runs = [r for r in selected_runs if r.get("data_type", "original") == dt_norm]
+        if ds_norm:
+            selected_runs = [r for r in selected_runs if ds_norm in (r["metrics"].get("datasets") or {})]
+        if not selected_runs:
+            print(f"✘ Không có kết quả nào khớp bộ lọc (run={run_idx}, mode={dt_norm}, dataset={ds_norm}).")
+            return 1
+
+        latest_by_ds, by_mode = _runs_to_maps(selected_runs, dataset_filter=ds_norm)
+        active_meta = _active_target_meta()
+        active_dt = active_meta.get("data_type")
+        if run_idx is not None:
+            picked = selected_runs[0]
+            print(f"\n• Đang xem Report riêng của phiên #{picked['index']}: {picked['stamp']} (data_{picked['data_type']} | {', '.join(picked['datasets'])} | {picked['status']})")
+            if picked["status"] != "FINISHED":
+                print("  ⚠ Lưu ý: Lượt chạy này chưa hoàn tất 100% stage (có thể dùng 'resume' hoặc 'clean' nếu cần bản sạch).")
+        else:
+            print(f"\n• Đang xem Report đã lọc (mode={dt_norm or 'all'}, dataset={ds_norm or 'all'}, số lượt khớp={len(selected_runs)})")
+
+        present_modes = [dt for dt in ("original", "slice") if by_mode.get(dt)]
+        for dt in present_modes:
+            ds_map = by_mode[dt]
+            mode_m = _build_combined_metrics(ds_map, scope=f"filtered_{dt}")
+            if not mode_m:
+                continue
+            active_lbl = " [ACTIVE]" if dt == active_dt else ""
+            title_lbl = "KẾT QUẢ PHIÊN ĐÃ CHỌN" if run_idx is not None else "TỔNG HỢP THEO BỘ LỌC"
+            print(f"\n=== {title_lbl} · DATA_{dt.upper()}{active_lbl} (MỨC FILE NGUỒN) ===")
+            print_result_table(result_table(mode_m))
+            for ds, info in ds_map.items():
+                print(f"  • {ds.upper()} ({dt}): {info['stamp']}")
+
+        paper = build_paper_report(latest_by_ds, by_mode)
+        _print_paper_tables(paper)
+        print("\n(Chế độ xem lọc/từng phiên — không ghi đè RESULTS_SUMMARY.md tổng hợp chung trên đĩa.)")
+        return 0
+
     summary_path = results_dir / "RESULTS_SUMMARY.md"
     paper_path = results_dir / "paper_metrics.json"
     latest_dir = _latest_run_path(results_dir)
+    latest_meta = _read_json(results_dir / "latest.json") or {}
+    active_meta = _active_target_meta()
+    active_dt = active_meta.get("data_type")
+    active_ds = ", ".join(active_meta.get("datasets") or []) or "-"
     combined, latest_by_ds = collect_combined_metrics(results_dir)
-    if not latest_dir or not (latest_dir / "suite_metrics.json").is_file():
-        if not combined:
-            print("Chưa có kết quả nào trong results/.")
-            return 1
-        print_result_table(result_table(combined))
-    else:
+    by_mode = collect_runs_by_mode(results_dir)
+
+    print(f"\n• Cấu hình đang Active: data_{active_dt or 'unknown'} ({active_ds})")
+    if latest_meta.get("data_type"):
+        lds = ", ".join(latest_meta.get("datasets") or [])
+        print(f"• Lượt tải mới nhất (latest.json): data_{latest_meta['data_type']} ({lds})")
+
+    if latest_dir and (latest_dir / "suite_metrics.json").is_file():
+        print(f"\n=== KẾT QUẢ LƯỢT MỚI NHẤT TRÊN ĐĨA ({latest_dir.parent.name}) ===")
         latest_table = save_result_table(latest_dir)
         print_result_table(latest_table)
-        if combined and len(latest_by_ds) > 1:
-            print("\n=== TỔNG HỢP MỚI NHẤT TRÊN TẤT CẢ DATASET ĐÃ TẢI (MỨC FILE NGUỒN) ===")
-            print_result_table(result_table(combined))
-            for ds, info in latest_by_ds.items():
-                print(f"  • {ds.upper()}: {info['stamp']}")
+    elif combined:
+        print_result_table(result_table(combined))
+    else:
+        print("Chưa có kết quả nào trong results/.")
+        return 1
 
-    paper = _read_json(paper_path) or build_paper_report(latest_by_ds, collect_runs_by_mode(results_dir))
+    present_modes = [dt for dt in ("original", "slice") if by_mode.get(dt)]
+    for dt in present_modes:
+        ds_map = by_mode[dt]
+        mode_m = _build_combined_metrics(ds_map, scope=f"combined_{dt}")
+        if not mode_m:
+            continue
+        active_lbl = " [ACTIVE]" if dt == active_dt else ""
+        print(f"\n=== TỔNG HỢP CHẾ ĐỘ DATA_{dt.upper()}{active_lbl} (MỨC FILE NGUỒN) ===")
+        print_result_table(result_table(mode_m))
+        for ds, info in ds_map.items():
+            print(f"  • {ds.upper()} ({dt}): {info['stamp']}")
+
+    paper = _read_json(paper_path) or build_paper_report(latest_by_ds, by_mode)
     _print_paper_tables(paper)
     if summary_path.is_file():
         print(f"\nĐã cập nhật báo cáo Markdown: {summary_path}")

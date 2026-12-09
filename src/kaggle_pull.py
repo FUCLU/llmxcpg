@@ -343,6 +343,49 @@ def extract_run(source, destination):
     return save_result_table(destination)
 
 
+def _reconcile_imported_run(results_dir: Path, run_dir: Path, data_type: str, selected: list[str], table: dict) -> None:
+    """Replace superseded incomplete runs of the same mode/dataset and deduplicate identical re-pulls."""
+    from src.results_manager import discover_runs
+
+    cur_dir = run_dir.resolve()
+    cur_metrics_bytes = (run_dir / "suite_metrics.json").read_bytes() if (run_dir / "suite_metrics.json").is_file() else b""
+    cur_ds_set = set(selected)
+    cur_classified = sum(int(r.get("Classified", 0)) for r in (table.get("rows") or []) if r.get("Dataset") != "TOTAL (micro)")
+
+    for old in discover_runs(results_dir):
+        if old["run_dir"].resolve() == cur_dir:
+            continue
+        same_mode = old.get("data_type", "original") == data_type
+        old_ds_set = set(old.get("datasets") or [])
+        is_unfinished_upgrade = (
+            old["status"] == "INCOMPLETE"
+            and (table.get("status") == "FINISHED" or cur_ds_set > old_ds_set or cur_classified >= int(old.get("classified", 0)))
+        )
+        is_gaps_completed = (
+            old["status"] == "WITH_GAPS"
+            and old_ds_set == cur_ds_set
+            and table.get("status") == "FINISHED"
+            and cur_classified > int(old.get("classified", 0))
+        )
+        if same_mode and old_ds_set and old_ds_set.issubset(cur_ds_set) and (is_unfinished_upgrade or is_gaps_completed):
+            shutil.rmtree(old["session_dir"], ignore_errors=True)
+            print(f"✔ Đã ghi đè lên phiên chưa hoàn tất trước đó: {old['stamp']} ({old['status']})")
+            continue
+
+        old_metrics_path = old["run_dir"] / "suite_metrics.json"
+        if cur_metrics_bytes and old_metrics_path.is_file() and old_metrics_path.read_bytes() == cur_metrics_bytes:
+            replace_dup = True
+            if sys.stdin.isatty():
+                print(f"\n⚠ Bản kết quả vừa tải trùng hoàn toàn với phiên #{old['index']} ({old['stamp']}).")
+                print(f"  1. Ghi đè lên bản cũ ({old['stamp']}) để tránh tạo bản sao (Khuyên dùng)")
+                print("  2. Giữ cả 2 phiên")
+                ans = input("Chọn thao tác [1/2] (mặc định 1): ").strip()
+                replace_dup = (ans != "2")
+            if replace_dup:
+                shutil.rmtree(old["session_dir"], ignore_errors=True)
+                print(f"✔ Đã ghi đè bản trùng trước đó: {old['stamp']}")
+
+
 def import_results(source, session, results_dir, kernel=None):
     run_dir = Path(session) / "run"
     table = extract_run(source, run_dir)
@@ -359,6 +402,8 @@ def import_results(source, session, results_dir, kernel=None):
         session = tagged_session
         run_dir = session / "run"
         source = session / "artifacts" / Path(source).name
+
+    _reconcile_imported_run(Path(results_dir), run_dir, data_type, selected, table)
 
     write_json(Path(results_dir) / "latest.json", {"kernel": kernel, "data_type": data_type, "datasets": selected,
                                                 "downloaded_at": datetime.now().astimezone().isoformat(),
@@ -801,6 +846,9 @@ def main(argv=None):
     pull.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     rep_cmd = commands.add_parser("report", help="Hiển thị bảng kết quả & tổng hợp đa dataset (kèm RESULTS_SUMMARY.md)")
+    rep_cmd.add_argument("--run", type=int, help="Số thứ tự (#) lượt chạy trong lệnh 'runs' muốn xem riêng")
+    rep_cmd.add_argument("--mode", choices=("original", "slice"), help="Chỉ xem tổng hợp cho data_original hoặc data_slice")
+    rep_cmd.add_argument("--dataset", help="Chỉ lọc báo cáo theo 1 dataset (vd: primevul, sven, reposvul)")
     rep_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     runs_cmd = commands.add_parser("runs", help="Liệt kê các lượt chạy đã tải trong results/ cùng dung lượng")
@@ -885,8 +933,13 @@ def main(argv=None):
             return 0
         if args.command == "report":
             from src.results_manager import print_combined_report
-            rc = print_combined_report(args.results_dir.resolve())
-            if rc == 0:
+            rc = print_combined_report(
+                args.results_dir.resolve(),
+                run_idx=getattr(args, "run", None),
+                data_type=getattr(args, "mode", None),
+                dataset=getattr(args, "dataset", None),
+            )
+            if rc == 0 and not any((getattr(args, "run", None), getattr(args, "mode", None), getattr(args, "dataset", None))):
                 auto_sync_github("update evaluation report")
             return rc
         if args.command == "runs":

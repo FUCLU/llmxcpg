@@ -34,9 +34,9 @@ def cmd_status() -> int:
     return render_full_status(RESULTS_DIR, check_remote=False)
 
 
-def cmd_report() -> int:
+def cmd_report(run_idx: int | None = None, mode: str | None = None, dataset: str | None = None) -> int:
     from src.results_manager import print_combined_report
-    return print_combined_report(RESULTS_DIR)
+    return print_combined_report(RESULTS_DIR, run_idx=run_idx, data_type=mode, dataset=dataset)
 
 
 def cmd_trace() -> int:
@@ -102,6 +102,9 @@ def main(argv=None) -> int:
              "  sync     : Verify Git commit identity, commit changes, and push to GitHub\n"
              "  repl     : Open interactive Kaggle push/pull console (python cli.py)",
     )
+    parser.add_argument("--run", type=int, help="Run index (# from --step runs) to filter --step report")
+    parser.add_argument("--mode", choices=("original", "slice"), help="Filter --step report by data_type")
+    parser.add_argument("--dataset", help="Filter --step report by dataset name (e.g. primevul, sven, reposvul)")
     args = parser.parse_args(argv)
     if args.step == "status":
         return cmd_status()
@@ -120,8 +123,8 @@ def main(argv=None) -> int:
         return 0 if info["workspace_in_sync"] else 2
     if args.step == "report":
         from src.git_identity import auto_sync_github
-        rc = cmd_report()
-        if rc == 0:
+        rc = cmd_report(run_idx=args.run, mode=args.mode, dataset=args.dataset)
+        if rc == 0 and not any((args.run, args.mode, args.dataset)):
             auto_sync_github("update evaluation report")
         return rc
     if args.step == "runs":

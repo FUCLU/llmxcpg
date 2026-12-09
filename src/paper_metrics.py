@@ -459,6 +459,52 @@ def _aggregate_cwe_across_datasets(per_ds: dict[str, dict], level: str = "cwe_so
     }
 
 
+def _row_match_key(row: dict) -> str:
+    """Stable key identifying a source sample across runs (prefers file_name, falls back to sample_id)."""
+    fn = str(row.get("file_name") or "").strip()
+    return fn or str(row.get("sample_id") or "").strip()
+
+
+def _eval_source_subset(rows: list[dict], allowed_keys: set[str]) -> dict:
+    """Compute source-level binary metrics restricted to rows whose key is in allowed_keys."""
+    cm: Counter = Counter()
+    total = 0
+    ok = 0
+    for row in rows:
+        if _row_match_key(row) not in allowed_keys:
+            continue
+        total += 1
+        if row.get("status") == "ok" and row.get("true_label") in ("0", "1") and row.get("predicted_label") in ("0", "1"):
+            ok += 1
+            _update_cm(cm, int(row["true_label"]), int(row["predicted_label"]))
+    return {
+        "planned": total,
+        "classified": ok,
+        "coverage": (ok / total) if total else 0.0,
+        **compute_binary_metrics(cm["tp"], cm["fp"], cm["fn"], cm["tn"]),
+    }
+
+
+def _compute_matched_source_comparison(ds_name: str, o_run_dir: Path, s_run_dir: Path) -> dict | None:
+    """Compare original vs slice runs on their shared source keys and detect sample-count mismatches."""
+    o_rows = _load_source_rows(Path(o_run_dir) / ds_name)
+    s_rows = _load_source_rows(Path(s_run_dir) / ds_name)
+    if not o_rows or not s_rows:
+        return None
+    o_keys = {_row_match_key(r) for r in o_rows if _row_match_key(r)}
+    s_keys = {_row_match_key(r) for r in s_rows if _row_match_key(r)}
+    common = o_keys & s_keys
+    is_mismatch = (len(o_rows) != len(s_rows)) or (o_keys != s_keys)
+    return {
+        "is_mismatch": is_mismatch,
+        "original_total": len(o_rows),
+        "slice_total": len(s_rows),
+        "common_sources": len(common),
+        "original": _eval_source_subset(o_rows, common) if common else None,
+        "slice": _eval_source_subset(s_rows, common) if common else None,
+    }
+
+
 def build_paper_report(latest_by_ds: dict[str, dict], by_mode: dict[str, dict[str, dict]]) -> dict:
     """Build full paper-aligned report across latest per-dataset runs and original-vs-slice comparisons."""
     orig_lookup = _load_original_code_lookup()
@@ -493,8 +539,12 @@ def build_paper_report(latest_by_ds: dict[str, dict], by_mode: dict[str, dict[st
     for ds in common_ds:
         o_entry = mode_analyses["original"][ds]
         s_entry = mode_analyses["slice"][ds]
+        matched = _compute_matched_source_comparison(
+            ds, Path(by_mode["original"][ds]["run_dir"]), Path(by_mode["slice"][ds]["run_dir"])
+        )
         comparisons.append({
             "dataset": ds,
+            "matched": matched,
             "original": {
                 "stamp": o_entry["stamp"],
                 "source": o_entry["source_metrics"],
@@ -509,9 +559,16 @@ def build_paper_report(latest_by_ds: dict[str, dict], by_mode: dict[str, dict[st
             },
         })
 
+    slice_total_by_mode = {
+        dt: _aggregate_micro_slice({ds: entry["paper"] for ds, entry in ds_map.items()})
+        for dt, ds_map in mode_analyses.items()
+        if ds_map
+    }
+
     return {
         "per_dataset": per_ds_latest,
         "slice_total": _aggregate_micro_slice(per_ds_latest),
+        "slice_total_by_mode": slice_total_by_mode,
         "cwe_source_total": _aggregate_cwe_across_datasets(per_ds_latest, "cwe_source"),
         "cwe_slice_total": _aggregate_cwe_across_datasets(per_ds_latest, "cwe_slice"),
         "by_mode": mode_analyses,

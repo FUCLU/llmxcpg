@@ -461,67 +461,115 @@ def _show_help(console) -> None:
     console.print(tbl)
 
 
-def _show_latest_results(results_dir: Path) -> None:
+def _show_latest_results(results_dir: Path, console=None) -> None:
+    runs = discover_runs(results_dir)
+    if len(runs) > 1:
+        if HAS_RICH and console is not None:
+            tbl = Table(title="Chọn Phiên Bản Kết Quả Để Xem Report", box=box.ROUNDED, header_style="bold cyan")
+            tbl.add_column("#", style="bold yellow", justify="right", width=4)
+            tbl.add_column("Lượt chạy / Stamp", style="bold white")
+            tbl.add_column("Mode", justify="center", width=9)
+            tbl.add_column("Dataset", style="cyan")
+            tbl.add_column("Trạng thái", justify="center", width=13)
+            tbl.add_column("OK/Tổng", justify="right", width=9)
+            tbl.add_column("F1", justify="right", width=8)
+            for r in runs:
+                st = r["status"]
+                st_str = f"[green]{st}[/]" if st == "FINISHED" else (f"[yellow]{st}[/]" if st == "WITH_GAPS" else f"[red]{st}[/]")
+                f1_str = "N/A" if r.get("f1") is None else f"{r['f1']:.2%}"
+                tbl.add_row(str(r["index"]), r["stamp"], r["data_type"], ", ".join(r["datasets"]), st_str, f"{r['classified']}/{r['planned']}", f1_str)
+            console.print(tbl)
+        else:
+            print("\n=== CHỌN PHIÊN BẢN KẾT QUẢ XEM REPORT ===")
+            for r in runs:
+                f1_str = "N/A" if r.get("f1") is None else f"{r['f1']:.2%}"
+                print(f"  #{r['index']}: {r['stamp']} [{r['data_type']}] {','.join(r['datasets'])} | {r['status']} | {r['classified']}/{r['planned']} | F1={f1_str}")
+        print("  Enter / all = In tổng hợp đầy đủ (tách Original & Slice) | số # = Xem riêng 1 lượt | o / s = Lọc mode | 0 = Hủy")
+        raw = _ask("Chọn phiên bản report", default="").strip().lower()
+        if raw in ("0", "q", "back", "cancel"):
+            return
+        if raw in ("o", "original", "orig"):
+            print_combined_report(results_dir, data_type="original")
+            return
+        if raw in ("s", "slice"):
+            print_combined_report(results_dir, data_type="slice")
+            return
+        if raw.isdigit():
+            idx = int(raw)
+            if 1 <= idx <= len(runs):
+                print_combined_report(results_dir, run_idx=idx)
+                return
+            print(f"✘ Số thứ tự #{idx} không hợp lệ (chỉ có 1..{len(runs)}).")
+            return
     if print_combined_report(results_dir) == 0:
         auto_sync_github("update evaluation report")
 
 
-def _confirm_dataset_switch(console, results_dir: Path, new_datasets: list[str], ckpt_ds: str) -> bool:
-    """Warn if switching datasets while another dataset has unfinished stages or unpulled target."""
+def _confirm_dataset_switch(
+    console,
+    results_dir: Path,
+    new_datasets: list[str],
+    ckpt_ds: str,
+    new_data_type: str = "original",
+    is_continuation: bool = False,
+) -> bool:
+    """Warn before pushing when incomplete runs exist on disk or a previous unpulled target is active."""
     runs = discover_runs(results_dir)
-    other_incomplete = [
-        r for r in runs
-        if set(r["datasets"]) != set(new_datasets) and r["status"] == "INCOMPLETE"
-    ]
+    incomplete_runs = [r for r in runs if r["status"] == "INCOMPLETE"]
+    other_incomplete = [r for r in incomplete_runs if set(r["datasets"]) != set(new_datasets) or r["data_type"] != new_data_type]
+    same_incomplete = [r for r in incomplete_runs if r not in other_incomplete] if not is_continuation else []
+    target_incomplete = same_incomplete + other_incomplete
+
     prev_target = current_notebook_target()
     prev_ds = prev_target.get("datasets") or []
+    prev_dt = prev_target.get("data_type", "original")
     pushed_before = (results_dir / "kaggle/connection.json").is_file()
-    target_changed = bool(pushed_before and prev_ds and set(prev_ds) != set(new_datasets))
-    has_prev_run = any(set(r["datasets"]) == set(prev_ds) for r in runs) if prev_ds else True
+    target_changed = bool(pushed_before and prev_ds and (set(prev_ds) != set(new_datasets) or prev_dt != new_data_type))
+    has_prev_run = any(set(r["datasets"]) == set(prev_ds) and r["data_type"] == prev_dt for r in runs) if prev_ds else True
 
-    if not other_incomplete and (not target_changed or has_prev_run):
+    if not target_incomplete and (not target_changed or has_prev_run):
         return True
 
     lines: list[str] = []
-    if other_incomplete:
-        lines.append("[bold yellow]Phát hiện lượt chạy trước đó của dataset khác vẫn CHƯA HOÀN TẤT:[/]")
-        for r in other_incomplete[:3]:
-            lines.append(f"  • [cyan]{', '.join(r['datasets'])}[/] ({r['stamp']}): {r['stages']} [{r['status']}]")
+    if target_incomplete:
+        lines.append("[bold yellow]Phát hiện lượt chạy trước vẫn CHƯA HOÀN TẤT toàn bộ stage (INCOMPLETE):[/]")
+        for r in target_incomplete[:5]:
+            lines.append(f"  • #{r['index']} [cyan]{r['data_type']}: {', '.join(r['datasets'])}[/] ({r['stamp']}): {r['stages']} [{r['status']}]")
     if target_changed and not has_prev_run:
         lines.append(
-            f"• Notebook Kaggle trước đó đang trỏ tới [cyan]{', '.join(prev_ds)}[/] "
+            f"• Notebook Kaggle trước đó đang trỏ tới [cyan]{prev_dt}: {', '.join(prev_ds)}[/] "
             f"(Stage: {' → '.join(prev_target.get('stages') or VALID_STAGES)}) nhưng bạn chưa kéo kết quả về máy."
         )
-    if ckpt_ds:
+    if ckpt_ds and (other_incomplete or target_changed):
         lines.append(
             f"\n[bold]Cơ chế Checkpoint ({ckpt_ds}):[/] mỗi lần push tạo version mới chỉ giữ 1 file "
-            "[white]checkpoint_latest.zip[/] ở bản mới nhất — chạy dataset mới sẽ [yellow]ghi đè[/] "
-            "checkpoint tự động của dataset cũ trên Kaggle (bản trên máy vẫn giữ, nhưng phiên sau không AUTO_RESUME ngược lại được nếu chưa xong)."
+            "[white]checkpoint_latest.zip[/] ở bản mới nhất — chạy cấu hình khác sẽ [yellow]ghi đè[/] "
+            "checkpoint tự động của cấu hình cũ trên Kaggle."
         )
     lines.append(
-        "\n[bold]Khuyên dùng:[/] Hoàn tất pipeline (bằng [cyan]r[/] resume) hoặc [cyan]5[/] (pull) cho tập cũ trước khi đổi tập."
+        "\n[bold]Khuyên dùng:[/] Hoàn tất pipeline (bằng [cyan]r[/] resume) / [cyan]5[/] (pull), hoặc xóa lượt dở để giữ data sạch trước khi đẩy bản mới."
     )
 
     if HAS_RICH and console is not None:
-        console.print(Panel("\n".join(lines), title="[bold yellow]⚠ CẢNH BÁO ĐỔI DATASET[/]", box=box.ROUNDED, border_style="yellow"))
+        console.print(Panel("\n".join(lines), title="[bold yellow]⚠ KIỂM TRA LƯỢT CHẠY DỞ TRƯỚC KHI PUSH[/]", box=box.ROUNDED, border_style="yellow"))
     else:
         import re
-        print("\n[⚠ CẢNH BÁO ĐỔI DATASET]")
+        print("\n[⚠ KIỂM TRA LƯỢT CHẠY DỞ TRƯỚC KHI PUSH]")
         for ln in lines:
             print(re.sub(r"\[/?[^\]]+\]", "", ln))
 
-    print("  1. Hủy & quay lại menu (chạy tiếp / pull dataset cũ trước — Khuyên dùng)")
-    if other_incomplete:
-        print("  2. Xóa các lượt chạy dở của dataset khác rồi đẩy dataset mới")
-        print("  3. Giữ nguyên kết quả trên máy & vẫn đẩy dataset mới")
+    print("  1. Hủy & quay lại menu (dùng 'r' resume / '5' pull để chạy tiếp bản cũ — Khuyên dùng)")
+    if target_incomplete:
+        print("  2. Xóa các lượt chạy dở (INCOMPLETE) cho sạch rồi đẩy bản mới")
+        print("  3. Giữ nguyên kết quả trên máy & vẫn đẩy bản mới")
         ans = _ask("Chọn thao tác", default="1").strip()
         if ans == "2":
-            idxs = [r["index"] for r in other_incomplete]
+            idxs = [r["index"] for r in target_incomplete]
             clean_results(results_dir, mode="runs", run_indices=idxs)
             return True
         return ans == "3"
 
-    print("  2. Vẫn đẩy dataset mới")
+    print("  2. Vẫn đẩy bản mới")
     ans = _ask("Chọn thao tác", default="1").strip()
     return ans == "2"
 
@@ -601,8 +649,15 @@ def _push_stages_flow(console, handlers: dict, stages: list[str] | None, default
     ds_pick = _ask("Chọn dataset (số hoặc tên)", default="1")
     datasets = _parse_dataset_choice(ds_pick, eff_dt)
     validate_data_selection(eff_dt, datasets, stages, ROOT / "data")
-    if not _confirm_dataset_switch(console, results_dir, datasets, ckpt_ds):
-        print("Đã hủy đẩy lên Kaggle; bạn có thể chọn 'r' (resume) hoặc '5' (pull) cho dataset cũ.")
+    if not _confirm_dataset_switch(
+        console,
+        results_dir,
+        datasets,
+        ckpt_ds,
+        new_data_type=eff_dt,
+        is_continuation=bool(default_resume),
+    ):
+        print("Đã hủy đẩy lên Kaggle; bạn có thể chọn 'r' (resume) hoặc '5' (pull) cho lượt cũ.")
         return
 
     lim_raw = _ask("Giới hạn số mẫu test nhanh mỗi dataset (Enter = toàn bộ)", default="").strip()
@@ -910,7 +965,7 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                     _do_resume_wizard(handlers, results_dir)
                     watcher.refresh_data_baseline()
                 elif choice in ("7", "report"):
-                    _show_latest_results(results_dir)
+                    _show_latest_results(results_dir, console=console)
                 elif choice in ("8", "inspect"):
                     inspect_run_samples(results_dir, interactive=True)
                 elif choice == "9":
