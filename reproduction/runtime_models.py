@@ -13,6 +13,7 @@ from reproduction.pipeline import ROOT, digest, read_json, write_json
 
 
 def gpu_context():
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     cache = Path(os.environ.get("LLMXCPG_CACHE", "/tmp/llmxcpg_hf_cache"))
     cache.mkdir(parents=True, exist_ok=True)
     os.environ["HF_HOME"] = str(cache)
@@ -293,7 +294,7 @@ class DetectionModel:
                 head.bias = self.torch.nn.Parameter(head.bias.index_select(0, indices).clone(), requires_grad=False)
             head.out_features = 2
         self.model = PeftModel.from_pretrained(self.model, args.d_model, revision=adapter_revision,
-                                              is_trainable=False, autocast_adapter_dtype=False)
+                                              is_trainable=False, autocast_adapter_dtype=True)
         self.model.set_adapter("default")
         self.model.requires_grad_(False)
         self.model.eval()
@@ -337,7 +338,7 @@ class DetectionModel:
             raise InputTooLongError(length, limit)
         inputs = {key: value.to(self.input_device) for key, value in inputs.items()}
         with self.torch.inference_mode():
-            logits = self.model(**inputs, use_cache=False, logits_to_keep=1).logits[0, -1].float()
+            logits = self.model(**inputs, use_cache=False).logits[0, -1].float()
         if logits.shape != (2,) or not bool(self.torch.isfinite(logits).all().item()):
             raise RuntimeError("D must return two finite No/Yes logits.")
         probability = float(self.torch.softmax(logits, dim=-1)[1].item())
