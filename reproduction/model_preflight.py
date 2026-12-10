@@ -57,15 +57,28 @@ def main(argv=None):
     yes_ids = [None]
     if check_d:
         d_sha = pin(model_args, "d", args.d_model, args.d_revision)
-        adapter_file = (Path(args.d_model) / "adapter_config.json" if Path(args.d_model).is_dir()
-                        else Path(hf_hub_download(args.d_model, "adapter_config.json", revision=d_sha)))
-        adapter = read_json(adapter_file)
-        base_id = args.d_base_model or adapter["base_model_name_or_path"]
-        base_sha = pin(model_args, "d_base", base_id, args.base_revision)
+        local_adapter = Path(args.d_model) / "adapter_config.json"
+        adapter = None
+        if Path(args.d_model).is_dir():
+            if local_adapter.is_file():
+                adapter = read_json(local_adapter)
+        else:
+            try:
+                adapter = read_json(hf_hub_download(args.d_model, "adapter_config.json", revision=d_sha))
+            except Exception:
+                adapter = None
+        if adapter is not None:
+            base_id = args.d_base_model or adapter["base_model_name_or_path"]
+            base_sha = pin(model_args, "d_base", base_id, args.base_revision)
+        else:
+            base_id = args.d_model
+            base_sha = pin(model_args, "d_base", base_id, args.d_revision)
         base_config = AutoConfig.from_pretrained(base_id, revision=base_sha)
-        quantization = dict(base_config.quantization_config)
-        if base_config.model_type != "qwen2" or not quantization.get("load_in_4bit", quantization.get("_load_in_4bit", False)):
-            raise ValueError("D base must be the supported Qwen2 4-bit checkpoint")
+        quantization = dict(getattr(base_config, "quantization_config", None) or {})
+        if base_config.model_type not in ("qwen2", "qwen3"):
+            raise ValueError("D base must be a supported Qwen2 or Qwen3 checkpoint")
+        if adapter is not None and not quantization.get("load_in_4bit", quantization.get("_load_in_4bit", False)):
+            raise ValueError("D LoRA base must be the supported Qwen2 4-bit checkpoint")
         d_tokenizer = AutoTokenizer.from_pretrained(base_id, revision=base_sha)
         no_ids, yes_ids = (d_tokenizer.encode(word, add_special_tokens=False) for word in ("No", "Yes"))
         if len(no_ids) != 1 or len(yes_ids) != 1 or no_ids == yes_ids:

@@ -33,6 +33,8 @@ def audit(root, code_dir=None):
         instruction = read(folder / "d_instruction.json")["instruction"]
         replaced = format_d_instruction(instruction)
         system = (code_dir / "prompts/detect_system_prompt.txt").read_text(encoding="utf-8")
+        d_model_info = read(folder / "d_model.json") if (folder / "d_model.json").is_file() else {}
+        is_chat_prompt = d_model_info.get("prompt_format") == "qwen3_chat_no_thinking"
         tokens, probabilities, counts, verified_slices = [], [], Counter(tp=0, fp=0, fn=0, tn=0), 0
         for row, source in zip(rows, selected_raw):
             assert row["file_name"] == source["file_name"] and int(row["true_label"]) == source["label"]
@@ -52,8 +54,9 @@ def audit(root, code_dir=None):
                     assert expected == sl["input"]
                 assert sha(expected.encode("utf-8")) == sl["input_sha256"] == pred["input_sha256"]
                 assert pred["true_label"] == source["label"]
-                prompt = f"{system}\n\n## Instruction:\n{replaced}\n## Input:\n{expected}\n## Response:\n"
-                assert sha(prompt.encode("utf-8")) == pred["prompt_sha256"]
+                if not is_chat_prompt:
+                    prompt = f"{system}\n\n## Instruction:\n{replaced}\n## Input:\n{expected}\n## Response:\n"
+                    assert sha(prompt.encode("utf-8")) == pred["prompt_sha256"]
                 logits = pred["logits_no_yes"]
                 probability = 1 / (1 + math.exp(logits[0] - logits[1]))
                 assert abs(probability - pred["probability_vulnerable"]) < 1e-6

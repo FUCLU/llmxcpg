@@ -32,8 +32,8 @@ def gpu_context():
 
 
 def device_map(config, count):
-    if config.model_type != "qwen2":
-        raise ValueError("Only the published Qwen2-based checkpoints are supported by this device map.")
+    if config.model_type not in ("qwen2", "qwen3"):
+        raise ValueError("Only Qwen2 and Qwen3 checkpoints are supported by this device map.")
     if count == 1:
         return {"": 0}
     result = {"model.embed_tokens": 0, "model.rotary_emb": 0, "model.norm": 1, "lm_head": 1}
@@ -259,27 +259,65 @@ class DetectionModel:
     def __init__(self, args):
         self.args = args
         self.torch, memory = gpu_context()
-        from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, logging as hf_logging
+        from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, logging as hf_logging
         hf_logging.set_verbosity_error()
         from huggingface_hub import hf_hub_download
         from peft import PeftModel
-        adapter_revision = pin(args, "d", args.d_model, args.d_revision)
-        adapter_path = Path(args.d_model) / "adapter_config.json" if Path(args.d_model).is_dir() else hf_hub_download(
-            args.d_model, "adapter_config.json", revision=adapter_revision)
-        adapter = read_json(adapter_path)
-        base_id = getattr(args, "d_base_model", None) or adapter["base_model_name_or_path"]
-        base_revision = pin(args, "d_base", base_id, args.base_revision)
+        d_revision = pin(args, "d", args.d_model, args.d_revision)
+        local_adapter = Path(args.d_model) / "adapter_config.json"
+        adapter = None
+        if Path(args.d_model).is_dir():
+            if local_adapter.is_file():
+                adapter = read_json(local_adapter)
+        else:
+            try:
+                adapter = read_json(hf_hub_download(args.d_model, "adapter_config.json", revision=d_revision))
+            except Exception:
+                adapter = None
+
+        if adapter is not None:
+            adapter_revision = d_revision
+            base_id = getattr(args, "d_base_model", None) or adapter["base_model_name_or_path"]
+            base_revision = pin(args, "d_base", base_id, args.base_revision)
+        else:
+            adapter_revision = None
+            base_id = args.d_model
+            base_revision = d_revision
+
         config = AutoConfig.from_pretrained(base_id, revision=base_revision)
-        quantization = dict(config.quantization_config)
-        if not quantization.get("load_in_4bit", quantization.get("_load_in_4bit", False)):
+        self.model_type = config.model_type
+        self.is_standalone = adapter is None
+        quantization = getattr(config, "quantization_config", None)
+        if quantization:
+            quantization = dict(quantization)
+            if not quantization.get("load_in_4bit", quantization.get("_load_in_4bit", False)):
+                raise ValueError("Expected a 4-bit quantized checkpoint.")
+            quantization["bnb_4bit_compute_dtype"] = "float16"
+            config.quantization_config = quantization
+            bnb_config = None
+        elif self.is_standalone:
+            bnb_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_compute_dtype=self.torch.float16,
+                bnb_4bit_use_double_quant=True,
+            )
+        else:
             raise ValueError("Expected the published prequantized 4-bit D base.")
-        quantization["bnb_4bit_compute_dtype"] = "float16"
-        config.quantization_config = quantization
+
         mapping = device_map(config, self.torch.cuda.device_count())
         self.tokenizer = AutoTokenizer.from_pretrained(base_id, revision=base_revision)
-        self.model = AutoModelForCausalLM.from_pretrained(
-            base_id, revision=base_revision, config=config, torch_dtype=self.torch.float16,
-            device_map=mapping, low_cpu_mem_usage=True, attn_implementation="sdpa")
+        load_kwargs = dict(
+            revision=base_revision,
+            config=config,
+            torch_dtype=self.torch.float16,
+            device_map=mapping,
+            low_cpu_mem_usage=True,
+            attn_implementation="sdpa",
+        )
+        if bnb_config is not None:
+            load_kwargs["quantization_config"] = bnb_config
+        self.model = AutoModelForCausalLM.from_pretrained(base_id, **load_kwargs)
         no_ids = self.tokenizer.encode("No", add_special_tokens=False)
         yes_ids = self.tokenizer.encode("Yes", add_special_tokens=False)
         if len(no_ids) != 1 or len(yes_ids) != 1 or no_ids == yes_ids:
@@ -293,18 +331,22 @@ class DetectionModel:
             if head.bias is not None:
                 head.bias = self.torch.nn.Parameter(head.bias.index_select(0, indices).clone(), requires_grad=False)
             head.out_features = 2
-        self.model = PeftModel.from_pretrained(self.model, args.d_model, revision=adapter_revision,
-                                              is_trainable=False, autocast_adapter_dtype=True)
-        self.model.set_adapter("default")
+        if adapter is not None:
+            self.model = PeftModel.from_pretrained(self.model, args.d_model, revision=adapter_revision,
+                                                  is_trainable=False, autocast_adapter_dtype=True)
+            self.model.set_adapter("default")
+            adapters = [(name, module) for name, module in self.model.named_modules() if hasattr(module, "lora_A") and "default" in module.lora_A]
+            if not adapters:
+                raise RuntimeError("No loaded LoRA modules found in D.")
+            nonzero_b = sum(bool(self.torch.count_nonzero(module.lora_B["default"].weight).item()) for _, module in adapters)
+            if not nonzero_b:
+                raise RuntimeError("All LoRA B weights are zero; checkpoint updates were not verified.")
+        else:
+            adapters = []
+            nonzero_b = 0
         self.model.requires_grad_(False)
         self.model.eval()
         self.context_limit = config.max_position_embeddings
-        adapters = [(name, module) for name, module in self.model.named_modules() if hasattr(module, "lora_A") and "default" in module.lora_A]
-        if not adapters:
-            raise RuntimeError("No loaded LoRA modules found in D.")
-        nonzero_b = sum(bool(self.torch.count_nonzero(module.lora_B["default"].weight).item()) for _, module in adapters)
-        if not nonzero_b:
-            raise RuntimeError("All LoRA B weights are zero; checkpoint updates were not verified.")
         self.input_device = self.model.get_input_embeddings().weight.device
         self.system_prompt = (ROOT / "prompts/detect_system_prompt.txt").read_text(encoding="utf-8")
         template_path = args.run_dir / "d_instruction.json"
@@ -315,22 +357,44 @@ class DetectionModel:
         else:
             from reproduction.evaluation_data import default_d_instruction
             self.instruction = default_d_instruction(ROOT / "data")
-        write_json(args.run_dir / "d_model.json", {"adapter": args.d_model, "adapter_revision": adapter_revision,
+        write_json(args.run_dir / "d_model.json", {
+                   "adapter": None if adapter is None else args.d_model,
+                   "adapter_revision": adapter_revision,
+                   "standalone": self.is_standalone,
+                   "model_type": self.model_type,
+                   "prompt_format": "qwen3_chat_no_thinking" if (self.is_standalone and self.model_type == "qwen3") else "raw_instruction",
                    "base": base_id, "base_revision": base_revision, "adapter_config": adapter,
-                   "active_adapters": self.model.active_adapters, "loaded_lora_modules": len(adapters),
+                   "active_adapters": self.model.active_adapters if adapter is not None else [],
+                   "loaded_lora_modules": len(adapters),
                    "nonzero_lora_b_modules": nonzero_b,
-                   "first_lora_module": adapters[0][0], "first_lora_scale": float(adapters[0][1].scaling["default"]),
+                   "first_lora_module": adapters[0][0] if adapters else None,
+                   "first_lora_scale": float(adapters[0][1].scaling["default"]) if adapters else None,
                    "device_map": mapping, "gpu_memory_before_load": memory, "packages": package_versions(),
                    "token_order": {"0": "No", "1": "Yes"}, "no_token_id": no_ids[0], "yes_token_id": yes_ids[0],
                    "threshold": args.threshold, "dtype": "float16", "use_cache": False,
                    "training": False, "batch_size": 1,
                    "instruction_sha256": digest(self.instruction.encode("utf-8")),
-                   "prompt_style": "source DataProcessor serialization and replacement; prepared dataset instruction template"})
+                   "prompt_style": "qwen3 chat template (enable_thinking=False)" if (self.is_standalone and self.model_type == "qwen3")
+                   else "source DataProcessor serialization and replacement; prepared dataset instruction template"})
         save_environment(args)
 
     def predict(self, code, instruction=None):
         instruction = format_d_instruction(self.instruction if instruction is None else instruction)
-        prompt = f"{self.system_prompt}\n\n## Instruction:\n{instruction}\n## Input:\n{code}\n## Response:\n"
+        if self.is_standalone and self.model_type == "qwen3":
+            messages = [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": f"## Instruction:\n{instruction}\n## Input:\n{code}"},
+            ]
+            try:
+                prompt = self.tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+                )
+            except TypeError:
+                prompt = self.tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=True
+                )
+        else:
+            prompt = f"{self.system_prompt}\n\n## Instruction:\n{instruction}\n## Input:\n{code}\n## Response:\n"
         inputs = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
         length = inputs["input_ids"].shape[1]
         limit = min(self.args.max_input_tokens, self.context_limit)
