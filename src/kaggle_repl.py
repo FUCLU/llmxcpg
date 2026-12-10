@@ -300,7 +300,7 @@ def _render_dashboard(console, results_dir: Path) -> None:
         "[bold cyan]5. DỌN DẸP & ĐẶT LẠI[/]\n"
         "  [bold yellow]12[/] hoặc [bold white]clean[/]       : Xem danh sách lượt chạy (runs), dọn trùng & xóa chọn lọc\n"
         "  [bold yellow]13[/] hoặc [bold white]reset[/]       : Xóa cấu hình Kaggle & metadata sạch trước khi đẩy GitHub\n\n"
-        "[dim]TIỆN ÍCH:[/] [cyan]build[/] | [cyan]runs[/] | [cyan]reload[/] (chạy lại CLI) | [cyan]menu[/] | [cyan]clear[/] | [cyan]help[/] | [cyan]0[/]/[cyan]exit[/]"
+        "[dim]TIỆN ÍCH:[/] [cyan]check[/] (preflight) | [cyan]build[/] | [cyan]runs[/] | [cyan]reload[/] (chạy lại CLI) | [cyan]menu[/] | [cyan]clear[/] | [cyan]help[/] | [cyan]0[/]/[cyan]exit[/]"
     )
     console.print(Panel(
         menu_text,
@@ -934,6 +934,12 @@ def run_repl(handlers: dict, results_dir: Path) -> int:
                     auto_sync_github("rebuild bundle ZIP")
                     watcher.refresh_baseline()
                     watcher.refresh_data_baseline()
+                elif choice in ("check", "preflight", "verify"):
+                    if "preflight" in handlers:
+                        handlers["preflight"]()
+                    else:
+                        from src.kaggle_pull import _run_cli_preflight
+                        _run_cli_preflight()
                 elif choice in ("2", "status"):
                     render_full_status(results_dir, check_remote=False)
                 elif choice in ("3", "deps", "install-deps", "env"):

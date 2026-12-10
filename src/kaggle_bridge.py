@@ -621,3 +621,172 @@ def ensure_kaggle_datasets(command: list[str], cfg: dict | None = None, force_up
 
     sync_kernel_metadata(cfg)
     return report
+
+
+def _check_hf_model_repo(model_id: str, timeout: int = 6) -> tuple[str, str]:
+    """
+    Probe HuggingFace Hub model metadata API (`https://huggingface.co/api/models/<id>`).
+    Returns (status, detail) where status is 'ok', 'fail', or 'warn'.
+    """
+    import urllib.error
+    import urllib.request
+
+    url = f"https://huggingface.co/api/models/{model_id}"
+    req = urllib.request.Request(url, headers={"User-Agent": "llmxcpg-preflight/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status == 200:
+                return "ok", "Model tồn tại & public trên HuggingFace"
+            return "warn", f"HTTP {resp.status}"
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            return "fail", f"HTTP {exc.code}: Không tìm thấy hoặc không có quyền truy cập '{model_id}'"
+        return "warn", f"HTTP {exc.code}"
+    except Exception as exc:
+        return "warn", f"Không kiểm tra được online ({exc})"
+
+
+def preflight_kaggle_push(
+    command: list[str] | None,
+    cfg: dict | None = None,
+    *,
+    data_type: str | None = None,
+    datasets: list[str] | None = None,
+    stages: list[str] | None = None,
+    check_hf_models: bool = True,
+    q_model: str = "QCRI/LLMxCPG-Q",
+    d_model: str = "QCRI/LLMxCPG-D",
+) -> dict:
+    """
+    Run host-side preflight checks before syncing datasets or pushing to Kaggle:
+      1. Notebook template & cell 'full-01'
+      2. Bundle ZIP & workspace sync (`check_bundle`)
+      3. Dataset files & stage selection (`validate_data_selection`)
+      4. Kaggle credentials & API auth (`kernels list --mine`)
+      5. HuggingFace model availability for active stages (fails fast on 401/403/404)
+    """
+    cfg = load_config() if cfg is None else cfg
+    kcfg = cfg.get("kaggle", {}) if isinstance(cfg.get("kaggle"), dict) else {}
+    target = current_notebook_target()
+    eff_dt = data_type or target.get("data_type", "original")
+    eff_ds = datasets if datasets is not None else (target.get("datasets") or [])
+    eff_st = stages if stages is not None else (target.get("stages") or list(DEFAULT_STAGES_BY_DATA_TYPE.get(eff_dt, VALID_STAGES)))
+
+    checks: list[dict] = []
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    def _add(name: str, status: str, detail: str) -> None:
+        checks.append({"check": name, "status": status, "detail": detail})
+        if status == "fail":
+            errors.append(f"{name}: {detail}")
+        elif status == "warn":
+            warnings.append(f"{name}: {detail}")
+
+    # 1. Notebook template
+    if not NOTEBOOK_PATH.is_file():
+        _add("Notebook template", "fail", f"Thiếu {NOTEBOOK_PATH}")
+    else:
+        try:
+            nb = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+            has_cell = any(c.get("id") == "full-01" for c in nb.get("cells", []))
+            if has_cell:
+                _add("Notebook template", "ok", f"{NOTEBOOK_PATH.name} (có cell full-01)")
+            else:
+                _add("Notebook template", "fail", f"{NOTEBOOK_PATH.name} thiếu cell 'full-01'")
+        except (OSError, ValueError) as exc:
+            _add("Notebook template", "fail", f"Lỗi đọc notebook: {exc}")
+
+    # 2. Bundle ZIP & workspace sync
+    bundle_zip = ROOT / "data/llmxcpg_full_pipeline_bundle.zip"
+    try:
+        from build_bundle import check_bundle
+        b_info = check_bundle()
+        if not bundle_zip.is_file():
+            _add("Bundle ZIP", "fail", f"Thiếu {bundle_zip.name} — chạy 'build' trước")
+        elif b_info.get("workspace_in_sync", False):
+            _add("Bundle ZIP", "ok", f"Đồng bộ ({str(b_info.get('bundle_id', ''))[:12]})")
+        else:
+            _add("Bundle ZIP", "warn", "Code trên máy mới hơn ZIP (sẽ tự rebuild khi push)")
+    except Exception as exc:
+        if bundle_zip.is_file():
+            _add("Bundle ZIP", "warn", f"Không đối chiếu được sync: {exc}")
+        else:
+            _add("Bundle ZIP", "fail", f"Thiếu {bundle_zip.name}: {exc}")
+
+    # 3. Dataset & stage selection
+    try:
+        val = validate_data_selection(eff_dt, eff_ds or None, eff_st, ROOT / "data")
+        _add(
+            "Dataset & Stage",
+            "ok",
+            f"data_{val['data_type']} | {', '.join(val['datasets'])} | {' → '.join(s.upper() for s in val['stages'])}",
+        )
+    except Exception as exc:
+        _add("Dataset & Stage", "fail", str(exc))
+
+    # 4. Kaggle credentials & API auth
+    user = str(kcfg.get("username", "")).strip()
+    key = str(kcfg.get("key", "")).strip()
+    if not user or user.startswith("YOUR_") or not key or key.startswith("YOUR_"):
+        _add("Kaggle Auth", "fail", "Chưa cấu hình kaggle.username/key (chạy 'python cli.py auth')")
+    elif not command:
+        _add("Kaggle Auth", "fail", "Chưa tìm thấy Kaggle CLI")
+    else:
+        env = kaggle_env(cfg)
+        try:
+            probe = subprocess.run(
+                [*command, "kernels", "list", "--mine", "--page-size", "1"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=15,
+            )
+            if probe.returncode == 0:
+                _add("Kaggle Auth", "ok", f"Xác thực API thành công ({user})")
+            else:
+                err_txt = (probe.stderr or probe.stdout or f"exit {probe.returncode}").strip()
+                _add("Kaggle Auth", "fail", err_txt[:200])
+        except Exception as exc:
+            _add("Kaggle Auth", "fail", str(exc))
+
+    # 5. HuggingFace model repos for active stages
+    if check_hf_models:
+        if "q" in eff_st and eff_dt == "original":
+            st_q, det_q = _check_hf_model_repo(q_model)
+            _add(f"HF Model Q ({q_model})", st_q, det_q)
+        if "d" in eff_st:
+            st_d, det_d = _check_hf_model_repo(d_model)
+            _add(f"HF Model D ({d_model})", st_d, det_d)
+
+    return {
+        "ok": len(errors) == 0,
+        "checks": checks,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def render_preflight_report(report: dict) -> None:
+    """Display preflight check table using Rich when available, else plain text."""
+    try:
+        from rich import box
+        from rich.console import Console
+        from rich.panel import Panel
+        from rich.table import Table
+
+        tbl = Table(box=box.ROUNDED, header_style="bold cyan")
+        tbl.add_column("Kiểm tra", style="bold white")
+        tbl.add_column("Trạng thái", justify="center", width=12)
+        tbl.add_column("Chi tiết", style="cyan")
+        badges = {
+            "ok": "[bold green]✔ OK[/]",
+            "warn": "[bold yellow]⚠ WARN[/]",
+            "fail": "[bold red]✘ FAIL[/]",
+        }
+        for c in report.get("checks", []):
+            tbl.add_row(c["check"], badges.get(c["status"], c["status"]), c["detail"])
+        border = "green" if report.get("ok") else "red"
+        title = "[bold green]✔ LLMxCPG Preflight Passed[/]" if report.get("ok") else "[bold red]✘ LLMxCPG Preflight Failed[/]"
+        Console().print(Panel(tbl, title=title, border_style=border, box=box.ROUNDED))
+    except ImportError:
+        print("=== LLMxCPG PREFLIGHT ===")
+        for c in report.get("checks", []):
+            print(f"[{c['status'].upper():4}] {c['check']}: {c['detail']}")

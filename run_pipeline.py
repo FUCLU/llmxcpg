@@ -86,13 +86,14 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--step",
-        choices=["status", "flow", "build", "check", "report", "runs", "clean", "reset", "inspect", "trace", "audit", "resume", "identity", "sync", "repl"],
+        choices=["status", "flow", "build", "check", "preflight", "report", "runs", "clean", "reset", "inspect", "trace", "audit", "resume", "identity", "sync", "repl"],
         default="status",
         help="Action to run:\n"
              "  status   : Show environment, Git commit identity, 4-stage progress, and FPR table\n"
              "  flow     : Draw the LLMxCPG dataflow diagram (inputs & outputs of each stage)\n"
              "  build    : Repack reproduction/, prompts/, queries/ into data/llmxcpg_full_pipeline_bundle.zip\n"
              "  check    : Verify bundle SHA-256 and workspace sync without writing\n"
+             "  preflight: Verify notebook, bundle ZIP, dataset, Kaggle auth & HF models\n"
              "  report   : Print latest & combined multi-dataset table + write RESULTS_SUMMARY.md\n"
              "  runs     : List all downloaded Kaggle runs and disk usage\n"
              "  clean    : Remove duplicate results/datasets/ copies or old runs safely\n"
@@ -123,6 +124,8 @@ def main(argv=None) -> int:
         info = check_bundle()
         print(json.dumps(info, indent=2))
         return 0 if info["workspace_in_sync"] else 2
+    if args.step == "preflight":
+        return kaggle_cli_main(["preflight"])
     if args.step == "report":
         from src.git_identity import auto_sync_github
         rc = cmd_report(run_idx=args.run, mode=args.mode, dataset=args.dataset)

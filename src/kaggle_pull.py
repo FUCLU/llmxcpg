@@ -21,8 +21,9 @@ from src.artifact_io import atomic_bytes, write_json, verify_checkpoint
 from src.git_identity import auto_sync_github
 from src.kaggle_bridge import (
     VALID_DATASETS, VALID_STAGES, configure_notebook, current_notebook_target, ensure_kaggle_datasets,
-    get_auto_sync_github, kaggle_env, load_config, push_notebook, reset_auth, resolve_kernel,
-    setup_auth, sync_kernel_metadata, update_auto_sync_github, update_kaggle_config,
+    get_auto_sync_github, kaggle_env, load_config, preflight_kaggle_push, push_notebook,
+    render_preflight_report, reset_auth, resolve_kernel, setup_auth, sync_kernel_metadata,
+    update_auto_sync_github, update_kaggle_config,
 )
 from src.result_report import print_result_table, save_result_table
 
@@ -648,6 +649,18 @@ def _ensure_kaggle_onboarded_if_needed(cli_kernel: str | None, config_path: Path
     return kernel
 
 
+def _run_cli_preflight(check_hf: bool = True) -> int:
+    """Run full host preflight checks and render summary table."""
+    cfg = load_config()
+    try:
+        cmd = kaggle_command()
+    except RuntimeError:
+        cmd = None
+    report = preflight_kaggle_push(cmd, cfg, check_hf_models=check_hf)
+    render_preflight_report(report)
+    return 0 if report["ok"] else 2
+
+
 def _handle_push(args, results_dir):
     config_path = results_dir / "kaggle/connection.json"
     kernel = _ensure_kaggle_onboarded_if_needed(args.kernel, config_path)
@@ -693,6 +706,18 @@ def _handle_push(args, results_dir):
         _ui("Dry-run: chưa đẩy lên Kaggle.", "yellow")
         return 0
     cmd = kaggle_command()
+    if not getattr(args, "skip_preflight", False):
+        pre = preflight_kaggle_push(
+            cmd,
+            cfg,
+            data_type=patch_info["data_type"],
+            datasets=patch_info["datasets"],
+            stages=patch_info["stages"],
+            check_hf_models=True,
+        )
+        render_preflight_report(pre)
+        if not pre["ok"]:
+            raise RuntimeError("Preflight trước khi đẩy Kaggle thất bại:\n  - " + "\n  - ".join(pre["errors"]))
     if not getattr(args, "skip_dataset_sync", False):
         report = ensure_kaggle_datasets(cmd, cfg)
         for k, v in report.items():
@@ -753,6 +778,7 @@ def _handle_resume(args, results_dir):
         clear_limit=(args.limit is None),
         dry_run=args.dry_run,
         skip_dataset_sync=args.skip_dataset_sync,
+        skip_preflight=getattr(args, "skip_preflight", False),
     )
     rc = _handle_push(push_args, results_dir)
     if rc == 0 and not args.dry_run and getattr(args, "wait", False):
@@ -802,6 +828,7 @@ def main(argv=None):
     push.add_argument("--clear-limit", action="store_true", help="Đặt lại LIMIT = None (chạy toàn bộ)")
     push.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật file notebook/metadata, chưa push")
     push.add_argument("--skip-dataset-sync", action="store_true", help="Bỏ qua kiểm tra/cập nhật Bundle Dataset lên Kaggle")
+    push.add_argument("--skip-preflight", action="store_true", help="Bỏ qua bước kiểm tra preflight trước khi push")
     push.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     for cmd_name, cmd_help in (
@@ -821,6 +848,7 @@ def main(argv=None):
         st_cmd.add_argument("--retry-q-errors", action=argparse.BooleanOptionalAction, default=False)
         st_cmd.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật notebook, chưa push")
         st_cmd.add_argument("--skip-dataset-sync", action="store_true")
+        st_cmd.add_argument("--skip-preflight", action="store_true")
         st_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     resume_cmd = commands.add_parser("resume", help="Chẩn đoán stage còn dở từ kết quả gần nhất và đẩy tiếp lên Kaggle")
@@ -833,6 +861,7 @@ def main(argv=None):
     resume_cmd.add_argument("--wait", action="store_true", help="Chờ Kaggle chạy xong và tự tải về")
     resume_cmd.add_argument("--dry-run", action="store_true", help="Chỉ cập nhật notebook để kiểm tra, chưa push")
     resume_cmd.add_argument("--skip-dataset-sync", action="store_true", help="Bỏ qua đồng bộ Bundle Dataset")
+    resume_cmd.add_argument("--skip-preflight", action="store_true", help="Bỏ qua kiểm tra preflight trước khi push")
     resume_cmd.add_argument("--results-dir", type=Path, default=ROOT / "results")
 
     pull = commands.add_parser("pull", help="Kéo Output Kaggle về máy và hiện bảng kết quả")
@@ -885,6 +914,8 @@ def main(argv=None):
                           help="Chọn original (data_original) hoặc slice (data_slice)")
 
     commands.add_parser("build", help="Đồng bộ code reproduction/, prompts/, queries/ vào bundle ZIP")
+    pf_cmd = commands.add_parser("preflight", aliases=["check"], help="Kiểm tra notebook, bundle ZIP, dataset, Kaggle auth & model HuggingFace trước khi đẩy")
+    pf_cmd.add_argument("--no-hf", action="store_true", help="Bỏ qua kiểm tra online model trên HuggingFace Hub")
     rst_cmd = commands.add_parser("reset", help="Xóa thông tin cấu hình Kaggle & đặt lại notebook/metadata sạch để đẩy lên GitHub")
     rst_cmd.add_argument("--with-git-identity", action="store_true", help="Xóa thêm danh tính Git commit --local (user.name/email)")
 
@@ -908,6 +939,7 @@ def main(argv=None):
                 "normalize_kernel": normalize_kernel,
                 "reset": reset_auth,
                 "setup_datasets": lambda: ensure_kaggle_datasets(kaggle_command()),
+                "preflight": lambda check_hf=True: _run_cli_preflight(check_hf=check_hf),
                 "push": lambda datasets, stages=None, data_type=None, auto_resume=None, retry_q_errors=False, limit=None, clear_limit=True, dry_run=False: _handle_push(
                     argparse.Namespace(kernel=None, data_type=data_type, datasets=datasets, stages=stages, run_label=None,
                                        checkpoint_dataset=None, no_checkpoint=False, auto_resume=auto_resume,
@@ -931,6 +963,8 @@ def main(argv=None):
             print(json.dumps(rebuild_bundle(), indent=2))
             auto_sync_github("rebuild bundle ZIP")
             return 0
+        if args.command in ("preflight", "check"):
+            return _run_cli_preflight(check_hf=(not getattr(args, "no_hf", False)))
         if args.command == "report":
             from src.results_manager import print_combined_report
             rc = print_combined_report(
@@ -1014,6 +1048,7 @@ def main(argv=None):
                 clear_limit=args.clear_limit or (args.limit is None),
                 dry_run=args.dry_run,
                 skip_dataset_sync=args.skip_dataset_sync,
+                skip_preflight=getattr(args, "skip_preflight", False),
             )
             return _handle_push(push_ns, args.results_dir.resolve())
         if args.command == "resume":
