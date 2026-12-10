@@ -411,20 +411,37 @@ def detect_stage(samples, args):
         export_stage(samples, args, quiet=True)
 
 
-def summarize(rows):
-    good = [row for row in rows if row["status"] == "ok" and row["true_label"] is not None]
+def _confusion_metrics(good):
     counts = {key: 0 for key in ("tp", "fp", "fn", "tn")}
     for row in good:
         key = ("tp" if row["true_label"] else "fp") if row["predicted_label"] else ("fn" if row["true_label"] else "tn")
         counts[key] += 1
     tp, fp, fn, tn = (counts[key] for key in ("tp", "fp", "fn", "tn"))
+    return {
+        "confusion_matrix": counts,
+        "accuracy": (tp + tn) / len(good) if good else None,
+        "precision": (tp / (tp + fp) if tp + fp else 0.0) if good else None,
+        "recall": (tp / (tp + fn) if tp + fn else 0.0) if good else None,
+        "f1": (2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0) if good else None,
+        "fpr": (fp / (fp + tn) if fp + tn else None) if good else None,
+    }
+
+
+def summarize_slices(slice_rows):
+    good = [row for row in slice_rows if row.get("status") == "ok" and row.get("true_label") is not None]
+    return {
+        "successful_labeled_slices": len(good),
+        **_confusion_metrics(good),
+        "metrics_denominator": "successfully classified labeled slices only; no_paths/errors are excluded",
+        "source_aggregation": "none (per-slice evaluation)",
+    }
+
+
+def summarize(rows):
+    good = [row for row in rows if row["status"] == "ok" and row["true_label"] is not None]
     return {"planned_source_samples": len(rows), "successful_labeled_sources": len(good),
             "status_counts": {status: sum(row["status"] == status for row in rows) for status in sorted({row["status"] for row in rows})},
-            "confusion_matrix": counts, "accuracy": (tp + tn) / len(good) if good else None,
-            "precision": (tp / (tp + fp) if tp + fp else 0.0) if good else None,
-            "recall": (tp / (tp + fn) if tp + fn else 0.0) if good else None,
-            "f1": (2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0) if good else None,
-            "fpr": (fp / (fp + tn) if fp + tn else None) if good else None,
+            **_confusion_metrics(good),
             "metrics_denominator": "successfully classified labeled source programs only; no_paths/errors are excluded",
             "source_aggregation": "max probability over all extracted slices; declared runner choice"}
 
@@ -438,6 +455,8 @@ def export_stage(samples, args, *, quiet=False):
         row.update(status="not_attempted", predicted_label=None, probability_vulnerable=None, error=None)
         if (folder / "classification.json").exists():
             values = read_json(folder / "classification.json")["slices"]
+            for value in values:
+                value.setdefault("label_conflict", sample["label_conflict"])
             slice_rows.extend(values)
             probability = max(value["probability_vulnerable"] for value in values)
             row.update(status="ok", predicted_label=int(probability >= args.threshold), probability_vulnerable=probability)
@@ -449,6 +468,7 @@ def export_stage(samples, args, *, quiet=False):
                 if prediction.is_file():
                     result = read_json(prediction)
                     if result.get("status") == "ok" and result.get("input_sha256") == record["input_sha256"]:
+                        result.setdefault("label_conflict", sample["label_conflict"])
                         slice_rows.append(result)
         elif (folder / "queries.json").exists():
             row["status"] = "queries_ready"
@@ -462,12 +482,15 @@ def export_stage(samples, args, *, quiet=False):
         row["true_class"] = None if row["true_label"] is None else ("Yes" if row["true_label"] else "No")
         row["predicted_class"] = None if row["predicted_label"] is None else ("Yes" if row["predicted_label"] else "No")
         rows.append(row)
-    metrics = summarize(rows)
+    metrics = {**summarize(rows), **summarize_slices(slice_rows)}
     metrics.update(scope="full_pipeline", threshold=args.threshold,
                    training=False,
                    all_sources_classified=all(row["status"] == "ok" for row in rows))
     metrics["label_conflict_sources"] = sum(row["label_conflict"] for row in rows)
-    metrics["conflict_free_metrics"] = summarize([row for row in rows if not row["label_conflict"]])
+    metrics["conflict_free_metrics"] = {
+        **summarize([row for row in rows if not row["label_conflict"]]),
+        **summarize_slices([s for s in slice_rows if not s.get("label_conflict")]),
+    }
     metrics["cwe_role"] = "reference metadata only; D predicts binary Yes/No, not CWE"
     metrics["classified_source_samples"] = sum(row["status"] == "ok" for row in rows)
     metrics["classified_coverage"] = metrics["classified_source_samples"] / len(samples)
@@ -508,7 +531,9 @@ def export_stage(samples, args, *, quiet=False):
         metrics.update(data_split="test", test_dataset=test_manifest["dataset"],
                        prepared_test_records=test_manifest["prepared_test_records"],
                        mapped_test_source_programs=test_manifest["mapped_test_source_programs"],
-                       evaluation_unit=test_manifest.get("evaluation_unit", "source program, not prepared slice"))
+                       evaluation_unit="slice")
+    else:
+        metrics["evaluation_unit"] = "slice"
     write_json(args.run_dir / "metrics.json", metrics)
     write_json(args.run_dir / "slice_predictions.json", slice_rows)
     stream = io.StringIO(newline="")

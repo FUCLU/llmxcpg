@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 from reproduction.evaluation_data import ALLOWED_STAGES_BY_DATA_TYPE, DATA_TYPES, available_datasets
-from reproduction.pipeline import ROOT, read_json, summarize, write_json
+from reproduction.pipeline import ROOT, read_json, summarize, summarize_slices, write_json
 from reproduction.prepare_run import prepare_run
 from reproduction.session import restore_full_run, run_lock
 from reproduction.artifact_io import archive_artifacts, atomic_bytes, output_capacity, verify_checkpoint
@@ -66,10 +66,13 @@ def prepare_suite(args):
 
 
 def export_suite(args, jobs, *, archives=True, quiet=False):
-    rows, datasets = [], {}
+    rows, datasets, all_slices = [], {}, []
     for job in jobs:
         metrics = read_json(job["directory"] / "metrics.json")
         datasets[job["dataset"]] = metrics
+        slice_path = job["directory"] / "slice_predictions.json"
+        if slice_path.is_file():
+            all_slices.extend(read_json(slice_path))
         with (job["directory"] / "predictions.csv").open(encoding="utf-8", newline="") as stream:
             for saved in csv.DictReader(stream):
                 row = {"dataset": job["dataset"], **saved}
@@ -77,17 +80,21 @@ def export_suite(args, jobs, *, archives=True, quiet=False):
     normalized = [dict(row, true_label=int(row["true_label"]) if row["true_label"] else None,
                        predicted_label=int(row["predicted_label"]) if row["predicted_label"] else None) for row in rows]
     data_type = getattr(args, "data_type", "original")
-    summary = {**summarize(normalized), "scope": "full_pipeline_four_test_sets", "data_type": data_type, "training": False,
+    summary = {**summarize(normalized), **summarize_slices(all_slices),
+               "scope": "full_pipeline_four_test_sets", "data_type": data_type, "training": False,
                "datasets": datasets, "selected_datasets": args.datasets,
                "prepared_test_records": sum(m["prepared_test_records"] for m in datasets.values()),
                "full_pipeline_completed": all(m["full_pipeline_completed"] for m in datasets.values()),
                "generated_slices": sum(m["generated_slices"] for m in datasets.values()),
                "classified_slices": sum(m["classified_slices"] for m in datasets.values()),
                "label_conflict_sources": sum(m["label_conflict_sources"] for m in datasets.values()),
-               "conflict_free_metrics": summarize([row for row in normalized if row["label_conflict"] != "True"]),
+               "conflict_free_metrics": {
+                   **summarize([row for row in normalized if row["label_conflict"] != "True"]),
+                   **summarize_slices([s for s in all_slices if not s.get("label_conflict")]),
+               },
                "cwe_role": "reference metadata only; predictions are binary Yes/No",
-               "evaluation_unit": "source record; separate from prepared reference slices",
-               "micro_metrics_policy": "sum confusion counts using each dataset's prespecified threshold"}
+               "evaluation_unit": "slice",
+               "micro_metrics_policy": "sum per-slice confusion counts using each dataset's prespecified threshold"}
     summary["classified_coverage"] = summary["successful_labeled_sources"] / summary["planned_source_samples"]
     summary["attempted_source_samples"] = sum(m["attempted_source_samples"] for m in datasets.values())
     summary["classified_source_samples"] = sum(m["classified_source_samples"] for m in datasets.values())

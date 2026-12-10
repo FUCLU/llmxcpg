@@ -71,8 +71,20 @@ def audit(root, code_dir=None):
             counts["tp" if actual and predicted else "fp" if predicted else "fn" if actual else "tn"] += 1
             probabilities.append(probability)
         metrics = read(folder / "metrics.json")
+        per_slice = metrics.get("evaluation_unit") == "slice"
+        if per_slice:
+            counts = Counter(tp=0, fp=0, fn=0, tn=0)
+            for row, source in zip(rows, selected_raw):
+                if row["status"] != "ok":
+                    continue
+                sample = folder / "samples" / row["sample_id"]
+                for pred in read(sample / "classification.json")["slices"]:
+                    actual, predicted = int(pred["true_label"]), int(pred["predicted_label"])
+                    counts["tp" if actual and predicted else "fp" if predicted else "fn" if actual else "tn"] += 1
+            assert sum(counts.values()) == metrics["successful_labeled_slices"]
+        else:
+            assert sum(counts.values()) == metrics["successful_labeled_sources"]
         assert dict(counts) == metrics["confusion_matrix"]
-        assert sum(counts.values()) == metrics["successful_labeled_sources"]
         good, tp, fp, fn, tn = sum(counts.values()), counts['tp'], counts['fp'], counts['fn'], counts['tn']
         computed = {'accuracy': (tp + tn) / good if good else None,
                     'precision': (tp / (tp + fp) if tp + fp else 0) if good else None,

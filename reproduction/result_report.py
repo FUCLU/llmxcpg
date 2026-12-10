@@ -20,8 +20,9 @@ def _compute_fpr(values):
 def result_table(metrics):
     rows = []
     for name, values in [*metrics["datasets"].items(), ("TOTAL (micro)", metrics)]:
-        planned = values["planned_source_samples"]
-        classified = values["successful_labeled_sources"]
+        is_slice = values.get("evaluation_unit") == "slice" or "successful_labeled_slices" in values
+        planned = (values.get("generated_slices") or values["planned_source_samples"]) if is_slice else values["planned_source_samples"]
+        classified = values.get("successful_labeled_slices", values["successful_labeled_sources"]) if is_slice else values["successful_labeled_sources"]
         rows.append({"Dataset": name.upper() if name in metrics["datasets"] else name,
                      "Precision": values.get("precision"), "Recall": values.get("recall"),
                      "F1-Score": values.get("f1"), "Accuracy": values.get("accuracy"),
@@ -31,8 +32,8 @@ def result_table(metrics):
                      "Confusion": values.get("confusion_matrix") or {},
                      "StatusCounts": values.get("status_counts") or {}})
     return {"scope": "full_pipeline_four_test_sets", "training": False,
-            "evaluation_unit": "source record", "status": run_status(metrics),
-            "metric_note": "Metrics exclude failed/unclassified sources; read coverage with scores.",
+            "evaluation_unit": metrics.get("evaluation_unit", "slice"), "status": run_status(metrics),
+            "metric_note": "Metrics are evaluated per slice (excluding failed/unclassified slices); read coverage with scores.",
             "rows": rows}
 
 
@@ -60,7 +61,8 @@ def print_result_table(table):
         rows.append([row["Dataset"], *scores, f"{row['Classified']}/{row['Planned']}", f"{row['Coverage']:.2%}"])
     widths = [max(len(str(row[i])) for row in [headers, *rows]) for i in range(len(headers))]
     border = "+-" + "-+-".join("-" * width for width in widths) + "-+"
-    print("\nKẾT QUẢ LLMxCPG TỪ KAGGLE (theo bản ghi nguồn)")
+    unit = "từng slice" if table.get("evaluation_unit") == "slice" else "bản ghi nguồn"
+    print(f"\nKẾT QUẢ LLMxCPG TỪ KAGGLE (theo {unit})")
     print(border)
     print("| " + " | ".join(value.ljust(width) for value, width in zip(headers, widths)) + " |")
     print(border)

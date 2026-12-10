@@ -25,10 +25,10 @@ DEFAULT_STAGES_BY_DATA_TYPE = {
 }
 
 THRESHOLDS = {
-    "primevul": 0.594,
+    "primevul": 0.783,
     "formai": 0.547,
-    "sven": 0.334,
-    "reposvul": 0.193,
+    "sven": 0.160,
+    "reposvul": 0.473,
     "pkco": 0.32,
 }
 
@@ -54,10 +54,10 @@ DEFAULT_D_INSTRUCTION = (
 )
 
 TEST_DATASETS = {
-    "primevul": {"file": "primevul_test.json", "legacy_file": "primevul_avengers_test_instruction.json", "threshold": 0.594},
+    "primevul": {"file": "primevul_test.json", "legacy_file": "primevul_avengers_test_instruction.json", "threshold": 0.783},
     "formai": {"file": "formai_test.json", "legacy_file": "formai_avengers_test_instruction.json", "threshold": 0.547},
-    "sven": {"file": "sven_test.json", "legacy_file": "sven_avengers_test_instruction.json", "threshold": 0.334},
-    "reposvul": {"file": "reposvul_test.json", "legacy_file": "reposvul_avengers_test_100_instruction.json", "threshold": 0.193},
+    "sven": {"file": "sven_test.json", "legacy_file": "sven_avengers_test_instruction.json", "threshold": 0.160},
+    "reposvul": {"file": "reposvul_test.json", "legacy_file": "reposvul_avengers_test_100_instruction.json", "threshold": 0.473},
     "pkco": {"file": "pkco_test.json", "legacy_file": "realworld_avengers_concise_test.json", "threshold": 0.32},
 }
 
