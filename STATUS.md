@@ -10,10 +10,10 @@
 ## 2. Các thay đổi đã triển khai trong code
 1. **Sửa xử lý instruction & cập nhật threshold tối ưu ([reproduction/evaluation_data.py](reproduction/evaluation_data.py)):**
    - Thêm `format_d_instruction()` hỗ trợ cả `"One word: VULNERABLE or BENIGN"` lẫn `"Single word: VULNERABLE or BENIGN"` để chuyển sang định dạng `Yes`/`No`.
-   - Cập nhật `THRESHOLDS` và `TEST_DATASETS`:
-     - `primevul`: `0.594` → **`0.783`**
-     - `sven`: `0.334` → **`0.160`**
-     - `reposvul`: `0.193` → **`0.473`**
+   - Cập nhật `THRESHOLDS` và `TEST_DATASETS` (tối ưu theo từng slice):
+     - `primevul`: `0.594` → **`0.762`**
+     - `sven`: `0.334` → **`0.080`**
+     - `reposvul`: `0.193` → **`0.500`**
      - (`formai`: `0.547`, `pkco`: `0.32` giữ nguyên)
 2. **Tinh chỉnh runtime & mở rộng model ([reproduction/runtime_models.py](reproduction/runtime_models.py), [reproduction/model_preflight.py](reproduction/model_preflight.py)):**
    - Bật `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, đổi `autocast_adapter_dtype=True`, bỏ `logits_to_keep=1`.
@@ -38,6 +38,15 @@
 
 ### B. Thử nghiệm đối chứng `unsloth/Qwen3-32B-bnb-4bit` (20 mẫu đầu ReposVul)
 - Tại ngưỡng tối ưu `t = 0.969` (`∈ [0.966, 0.972]`): **Accuracy = 80.00%**, **Precision = 80.00%**, **Recall = 80.00%**, **F1 = 80.00%** (`TP=8, FP=2, FN=2, TN=8`).
+
+### C. Tổng hợp mức Per-Slice (`2026-12-11_16-53-13_slice_all`, 437 slice `ok`) với ngưỡng tối ưu mới
+
+| Dataset | Slice `ok` | Threshold | Accuracy | Precision | Recall | F1-score | FPR | `TP / FP / FN / TN` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **PrimeVul** | `64` | **`0.762`** | **67.19%** | **88.00%** | 55.00% | **67.69%** | **12.50%** | `22 / 3 / 18 / 21` |
+| **SVEN** | `254` | **`0.080`** | 50.79% | 50.79% | **100.00%** | 67.36% | 100.00% | `129 / 125 / 0 / 0` |
+| **ReposVul** | `119` | **`0.500`** | 54.62% | 52.78% | 95.00% | 67.86% | 86.44% | `57 / 51 / 3 / 8` |
+| **TOTAL (micro)** | **`437`** | — | **54.23%** | **53.75%** | **90.83%** | **67.53%** | **86.06%** | **`208 / 179 / 21 / 29`** |
 
 ---
 
