@@ -29,7 +29,7 @@ from src.result_report import print_result_table, save_result_table
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATTERN = r"(^|/)([^/]+_(export|summary)\.zip|checkpoint_latest\.zip|llmxcpg_download\.json)$"
-DATASETS = {"sven", "reposvul", "formai", "primevul", "pkco"}
+DATASETS = {"sven", "reposvul", "formai", "primevul", "pkco25", "pkco"}
 
 
 def normalize_kernel(value):

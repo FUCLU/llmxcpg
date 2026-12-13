@@ -29,10 +29,11 @@ THRESHOLDS = {
     "formai": 0.547,
     "sven": 0.080,
     "reposvul": 0.500,
+    "pkco25": 0.32,
     "pkco": 0.32,
 }
 
-KNOWN_DATASET_ORDER = ("primevul", "sven", "formai", "reposvul", "pkco")
+KNOWN_DATASET_ORDER = ("primevul", "sven", "formai", "reposvul", "pkco25", "pkco")
 
 DEFAULT_D_INSTRUCTION = (
     "You are a security code vulnerability analyzer. Your task is to carefully analyze the provided code snippet. "
@@ -58,6 +59,7 @@ TEST_DATASETS = {
     "formai": {"file": "formai_test.json", "legacy_file": "formai_avengers_test_instruction.json", "threshold": 0.547},
     "sven": {"file": "sven_test.json", "legacy_file": "sven_avengers_test_instruction.json", "threshold": 0.080},
     "reposvul": {"file": "reposvul_test.json", "legacy_file": "reposvul_avengers_test_100_instruction.json", "threshold": 0.500},
+    "pkco25": {"file": "pkco25_test.json", "legacy_file": "pkco_test.json", "threshold": 0.32},
     "pkco": {"file": "pkco_test.json", "legacy_file": "realworld_avengers_concise_test.json", "threshold": 0.32},
 }
 

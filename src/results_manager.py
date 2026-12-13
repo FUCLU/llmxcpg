@@ -128,7 +128,7 @@ def _build_combined_metrics(latest_by_ds: dict[str, dict], scope: str = "combine
     if not latest_by_ds:
         return None
 
-    order = [d for d in ("primevul", "sven", "formai", "reposvul", "pkco") if d in latest_by_ds]
+    order = [d for d in ("primevul", "sven", "formai", "reposvul", "pkco25", "pkco") if d in latest_by_ds]
     for d in latest_by_ds:
         if d not in order:
             order.append(d)

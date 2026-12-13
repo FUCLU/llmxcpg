@@ -6,432 +6,786 @@
   "total_records": 80,
   "vulnerable_records": 40,
   "benign_records": 40,
-  "nvd_cves_scanned": 2891,
-  "nvd_cves_with_github_commit": 113,
+  "linux_pairs": 22,
+  "non_linux_pairs": 18,
+  "interprocedural_pairs": 32,
+  "nvd_cves_scanned": 1174,
+  "nvd_cves_with_commits": 551,
+  "nvd_linux_candidates": 502,
   "cwe_distribution_pairs": {
-    "CWE-125": 12,
-    "CWE-190": 2,
-    "CWE-415": 1,
-    "CWE-416": 4,
-    "CWE-787": 15,
-    "CWE-121": 4,
-    "CWE-122": 2
+    "CWE-416": 5,
+    "CWE-125": 4,
+    "CWE-787": 9,
+    "CWE-190": 7,
+    "CWE-415": 6,
+    "CWE-121": 2,
+    "CWE-122": 4,
+    "CWE-120": 3
   },
-  "unique_projects": 33,
+  "project_distribution_pairs": {
+    "torvalds/linux": 22,
+    "redis/redis": 2,
+    "oisf/suricata": 2,
+    "vim/vim": 1,
+    "jasper-software/jasper": 1,
+    "mruby/mruby": 1,
+    "aomediacodec/libavif": 1,
+    "freerdp/freerdp": 1,
+    "bluekitchen/btstack": 1,
+    "raysan5/raylib": 1,
+    "bakulf/libnxml": 1,
+    "nasa-jpl/ion-dtn": 1,
+    "stmicroelectronics/stm32-mw-usb-host": 1,
+    "saitoha/libsixel": 1,
+    "mm2/little-cms": 1,
+    "zephyrproject-rtos/zephyr": 1,
+    "makesoftwaresafe/mruby": 1
+  },
+  "unique_projects": 17,
   "published_range": {
     "min": "2025-05-16T05:15:37.213",
-    "max": "2026-12-11T17:20:46.400"
+    "max": "2026-12-10T19:21:58.180"
   },
   "loc_stats": {
-    "min": 51,
-    "avg": 818.06,
-    "max": 1717
+    "min": 16,
+    "avg": 99.49,
+    "max": 219
   },
   "char_stats": {
-    "min": 1664,
-    "avg": 25607.46,
-    "max": 51201
+    "min": 467,
+    "avg": 2770.57,
+    "max": 8772
   },
   "pairs": [
     {
-      "cve_id": "CVE-2025-58750",
-      "cwe": "CWE-125",
-      "published": "2025-09-09T23:15:36.870",
-      "project": "rathena/rathena",
-      "file": "src/char/char_clif.cpp",
-      "pre_lines": 1699,
-      "post_lines": 1717,
-      "url": "https://github.com/rathena/rathena/commit/0cc348b186bbcc3c604c17c39589a319f27d469b"
+      "cve": "CVE-2025-37890",
+      "cve_id": "CVE-2025-37890",
+      "cwe": "CWE-416",
+      "published": "2025-05-16T13:15:52.437",
+      "project": "torvalds/linux",
+      "file": "net/sched/sch_hfsc.c",
+      "function_name": "hfsc_enqueue",
+      "context_functions": [
+        "init_ed",
+        "hfsc_classify",
+        "hfsc_enqueue"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1714,
+      "func_pre_lines": 126,
+      "func_post_lines": 126,
+      "url": "https://github.com/torvalds/linux/commit/e3e949a39a91d1f829a4890e7dfe9417ac72e4d0"
     },
     {
+      "cve": "CVE-2025-37911",
+      "cve_id": "CVE-2025-37911",
+      "cwe": "CWE-125",
+      "published": "2025-05-20T16:15:27.610",
+      "project": "torvalds/linux",
+      "file": "drivers/net/ethernet/broadcom/bnxt/bnxt_coredump.c",
+      "function_name": "bnxt_hwrm_dbg_dma_data",
+      "context_functions": [
+        "bnxt_hwrm_dbg_dma_data",
+        "bnxt_hwrm_dbg_coredump_list",
+        "bnxt_hwrm_dbg_coredump_retrieve"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 658,
+      "func_pre_lines": 137,
+      "func_post_lines": 142,
+      "url": "https://github.com/torvalds/linux/commit/6b87bd94f34370bbf1dfa59352bed8efab5bf419"
+    },
+    {
+      "cve": "CVE-2025-37923",
+      "cve_id": "CVE-2025-37923",
+      "cwe": "CWE-787",
+      "published": "2025-05-20T16:15:28.930",
+      "project": "torvalds/linux",
+      "file": "kernel/trace/trace.c",
+      "function_name": "tracing_splice_read_pipe",
+      "context_functions": [
+        "trace_seq_to_buffer",
+        "trace_find_next_entry_inc",
+        "tracing_splice_read_pipe"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 11096,
+      "func_pre_lines": 112,
+      "func_post_lines": 113,
+      "url": "https://github.com/torvalds/linux/commit/f5178c41bb43444a6008150fe6094497135d07cb"
+    },
+    {
+      "cve": "CVE-2025-37984",
+      "cve_id": "CVE-2025-37984",
+      "cwe": "CWE-190",
+      "published": "2025-05-20T18:15:45.253",
+      "project": "torvalds/linux",
+      "file": "crypto/ecc.c",
+      "function_name": "ecc_digits_from_bytes",
+      "context_functions": [
+        "ecc_digits_from_bytes"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 1719,
+      "func_pre_lines": 20,
+      "func_post_lines": 20,
+      "url": "https://github.com/torvalds/linux/commit/f2133b849ff273abddb6da622daddd8f6f6fa448"
+    },
+    {
+      "cve": "CVE-2025-37913",
+      "cve_id": "CVE-2025-37913",
+      "cwe": "CWE-415",
+      "published": "2025-05-20T16:15:27.837",
+      "project": "torvalds/linux",
+      "file": "net/sched/sch_qfq.c",
+      "function_name": "qfq_enqueue",
+      "context_functions": [
+        "qfq_change_agg",
+        "qfq_enqueue",
+        "qfq_activate_agg"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1539,
+      "func_pre_lines": 105,
+      "func_post_lines": 103,
+      "url": "https://github.com/torvalds/linux/commit/f139f37dcdf34b67f5bf92bc8e0f7f6b3ac63aa4"
+    },
+    {
+      "cve": "CVE-2026-73070",
+      "cve_id": "CVE-2026-73070",
+      "cwe": "CWE-121",
+      "published": "2026-08-11T16:17:38.257",
+      "project": "vim/vim",
+      "file": "src/channel.c",
+      "function_name": "channel_fill_wfds",
+      "context_functions": [
+        "is_channel_write_remaining",
+        "channel_fill_wfds",
+        "channel_select_setup"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 6011,
+      "func_pre_lines": 85,
+      "func_post_lines": 94,
+      "url": "https://github.com/vim/vim/commit/5598618b2daf8e36b3bf0251caaefcf0bf8e85e4"
+    },
+    {
+      "cve": "CVE-2025-8837",
+      "cve_id": "CVE-2025-8837",
+      "cwe": "CWE-416",
+      "published": "2025-08-11T08:15:26.887",
+      "project": "jasper-software/jasper",
+      "file": "src/libjasper/jpc/jpc_dec.c",
+      "function_name": "jpc_dec_dump",
+      "context_functions": [
+        "jpc_dec_process_sod",
+        "jpc_dec_dump"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 2679,
+      "func_pre_lines": 177,
+      "func_post_lines": 180,
+      "url": "https://github.com/jasper-software/jasper/commit/8308060d3fbc1da10353ac8a95c8ea60eba9c25a"
+    },
+    {
+      "cve": "CVE-2025-7207",
+      "cve_id": "CVE-2025-7207",
+      "cwe": "CWE-787",
+      "published": "2025-07-09T01:15:50.380",
+      "project": "mruby/mruby",
+      "file": "mrbgems/mruby-compiler/core/codegen.c",
+      "function_name": "scope_new",
+      "context_functions": [
+        "node_len",
+        "scope_body",
+        "scope_new"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 4240,
+      "func_pre_lines": 101,
+      "func_post_lines": 101,
+      "url": "https://github.com/mruby/mruby/commit/1fdd96104180cc0fb5d3cb086b05ab6458911bb9"
+    },
+    {
+      "cve": "CVE-2025-48174",
       "cve_id": "CVE-2025-48174",
       "cwe": "CWE-190",
       "published": "2025-05-16T05:15:37.213",
       "project": "aomediacodec/libavif",
       "file": "src/stream.c",
-      "pre_lines": 514,
-      "post_lines": 514,
+      "function_name": "makeRoom",
+      "context_functions": [
+        "makeRoom",
+        "avifRWStreamWriteU8",
+        "avifRWStreamWriteZeros"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 514,
+      "func_pre_lines": 30,
+      "func_post_lines": 30,
       "url": "https://github.com/AOMediaCodec/libavif/commit/50a743062938a3828581d725facc9c2b92a1d109"
     },
     {
-      "cve_id": "CVE-2026-52023",
+      "cve": "CVE-2025-37914",
+      "cve_id": "CVE-2025-37914",
       "cwe": "CWE-415",
-      "published": "2026-09-01T18:17:43.360",
-      "project": "kamailio/kamailio",
-      "file": "src/modules/ims_registrar_pcscf/sec_agree.c",
-      "pre_lines": 307,
-      "post_lines": 315,
-      "url": "https://github.com/kamailio/kamailio/commit/722c06b3efc53ccb369ce812c685c7d069508187"
+      "published": "2025-05-20T16:15:27.943",
+      "project": "torvalds/linux",
+      "file": "net/sched/sch_ets.c",
+      "function_name": "ets_qdisc_enqueue",
+      "context_functions": [
+        "ets_class_is_strict",
+        "ets_classify",
+        "ets_qdisc_enqueue"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 835,
+      "func_pre_lines": 80,
+      "func_post_lines": 78,
+      "url": "https://github.com/torvalds/linux/commit/bc321f714de693aae06e3786f88df2975376d996"
     },
     {
-      "cve_id": "CVE-2025-9394",
+      "cve": "CVE-2026-146594",
+      "cve_id": "CVE-2026-146594",
+      "cwe": "CWE-122",
+      "published": "2026-12-07T15:22:47.447",
+      "project": "freerdp/freerdp",
+      "file": "libfreerdp/codec/dsp.c",
+      "function_name": "freerdp_dsp_decode_mp3",
+      "context_functions": [
+        "valid_mp3_format",
+        "freerdp_dsp_decode_mp3",
+        "freerdp_dsp_decode"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1949,
+      "func_pre_lines": 130,
+      "func_post_lines": 158,
+      "url": "https://github.com/FreeRDP/FreeRDP/commit/006802a670c789cebcb9b7c0dd8421974f5c425e"
+    },
+    {
+      "cve": "CVE-2025-37899",
+      "cve_id": "CVE-2025-37899",
       "cwe": "CWE-416",
-      "published": "2025-08-24T16:15:30.490",
-      "project": "podofo/podofo",
-      "file": "src/podofo/main/PdfTokenizer.cpp",
-      "pre_lines": 776,
-      "post_lines": 777,
-      "url": "https://github.com/podofo/podofo/commit/22d16cb142f293bf956f66a4d399cdd65576d36c"
+      "published": "2025-05-20T16:15:26.273",
+      "project": "torvalds/linux",
+      "file": "fs/smb/server/smb2pdu.c",
+      "function_name": "smb2_session_logoff",
+      "context_functions": [
+        "smb2_set_err_rsp",
+        "smb2_session_logoff"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 9074,
+      "func_pre_lines": 78,
+      "func_post_lines": 74,
+      "url": "https://github.com/torvalds/linux/commit/d5ec1d79509b3ee01de02c236f096bc050221b7f"
     },
     {
+      "cve": "CVE-2025-37973",
+      "cve_id": "CVE-2025-37973",
+      "cwe": "CWE-125",
+      "published": "2025-05-20T17:15:47.870",
+      "project": "torvalds/linux",
+      "file": "net/wireless/scan.c",
+      "function_name": "cfg80211_defrag_mle",
+      "context_functions": [
+        "cfg80211_defragment_element",
+        "cfg80211_defrag_mle"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 4007,
+      "func_pre_lines": 152,
+      "func_post_lines": 152,
+      "url": "https://github.com/torvalds/linux/commit/e1c6d0c6199bd5f4cfc7a66ae7032b6e805f904d"
+    },
+    {
+      "cve": "CVE-2025-37927",
+      "cve_id": "CVE-2025-37927",
+      "cwe": "CWE-787",
+      "published": "2025-05-20T16:15:29.240",
+      "project": "torvalds/linux",
+      "file": "drivers/iommu/amd/init.c",
+      "function_name": "parse_ivrs_acpihid",
+      "context_functions": [
+        "parse_ivrs_acpihid"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 3889,
+      "func_pre_lines": 69,
+      "func_post_lines": 77,
+      "url": "https://github.com/torvalds/linux/commit/c8bdfc0297965bb13fa439d36ca9c4f7c8447f0f"
+    },
+    {
+      "cve": "CVE-2022-50167",
+      "cve_id": "CVE-2022-50167",
+      "cwe": "CWE-190",
+      "published": "2025-06-18T11:15:47.010",
+      "project": "torvalds/linux",
+      "file": "kernel/bpf/arraymap.c",
+      "function_name": "array_map_lookup_elem",
+      "context_functions": [
+        "array_map_lookup_elem",
+        "bpf_fd_array_map_lookup_elem",
+        "array_of_map_lookup_elem"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1325,
+      "func_pre_lines": 39,
+      "func_post_lines": 39,
+      "url": "https://github.com/torvalds/linux/commit/f665c56e6836933335e5a4513fc9b0bf47cdf81f"
+    },
+    {
+      "cve": "CVE-2025-37915",
+      "cve_id": "CVE-2025-37915",
+      "cwe": "CWE-415",
+      "published": "2025-05-20T16:15:28.057",
+      "project": "torvalds/linux",
+      "file": "net/sched/sch_drr.c",
+      "function_name": "drr_enqueue",
+      "context_functions": [
+        "drr_classify",
+        "drr_enqueue"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 500,
+      "func_pre_lines": 74,
+      "func_post_lines": 72,
+      "url": "https://github.com/torvalds/linux/commit/f99a3fbf023e20b626be4b0f042463d598050c9a"
+    },
+    {
+      "cve": "CVE-2025-37939",
+      "cve_id": "CVE-2025-37939",
+      "cwe": "CWE-120",
+      "published": "2025-05-20T16:15:31.467",
+      "project": "torvalds/linux",
+      "file": "tools/lib/bpf/btf.c",
+      "function_name": "btf_ext_parse_info",
+      "context_functions": [
+        "btf_ext_parse_sec_info",
+        "btf_ext_parse_info",
+        "btf_ext_parse"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 5665,
+      "func_pre_lines": 206,
+      "func_post_lines": 206,
+      "url": "https://github.com/torvalds/linux/commit/d529411ec44535308c5d59cbeff74be6fe14b479"
+    },
+    {
+      "cve": "CVE-2026-146757",
+      "cve_id": "CVE-2026-146757",
+      "cwe": "CWE-122",
+      "published": "2026-12-07T19:17:40.693",
+      "project": "bluekitchen/btstack",
+      "file": "src/classic/avrcp_controller.c",
+      "function_name": "avrcp_parser_process_byte",
+      "context_functions": [
+        "avrcp_parser_reset",
+        "avrcp_parser_process_byte",
+        "avrcp_controller_parse_and_emit_element_attrs"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 2436,
+      "func_pre_lines": 85,
+      "func_post_lines": 88,
+      "url": "https://github.com/bluekitchen/btstack/commit/80847419689c627717684551d3dde0e8c47299cf"
+    },
+    {
+      "cve": "CVE-2025-46819",
       "cve_id": "CVE-2025-46819",
       "cwe": "CWE-125",
       "published": "2025-10-03T19:15:43.490",
       "project": "redis/redis",
       "file": "deps/lua/src/llex.c",
-      "pre_lines": 463,
-      "post_lines": 471,
+      "function_name": "skip_sep",
+      "context_functions": [
+        "skip_sep",
+        "read_long_string",
+        "llex"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 463,
+      "func_pre_lines": 178,
+      "func_post_lines": 181,
       "url": "https://github.com/redis/redis/commit/3a1624da2449ac3dbfc4bdaed43adf77a0b7bfba"
     },
     {
-      "cve_id": "CVE-2025-54574",
-      "cwe": "CWE-787",
-      "published": "2025-08-01T18:15:55.390",
-      "project": "squid-cache/squid",
-      "file": "src/clientStream.cc",
-      "pre_lines": 292,
-      "post_lines": 291,
-      "url": "https://github.com/squid-cache/squid/commit/a27bf4b84da23594150c7a86a23435df0b35b988"
+      "cve": "CVE-2025-15534",
+      "cve_id": "CVE-2025-15534",
+      "cwe": "CWE-190",
+      "published": "2026-01-18T07:16:01.963",
+      "project": "raysan5/raylib",
+      "file": "src/rtext.c",
+      "function_name": "LoadFontData",
+      "context_functions": [
+        "LoadFontData"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 2811,
+      "func_pre_lines": 173,
+      "func_post_lines": 179,
+      "url": "https://github.com/raysan5/raylib/commit/5a3391fdce046bc5473e52afbd835dd2dc127146"
     },
     {
-      "cve_id": "CVE-2026-57162",
-      "cwe": "CWE-121",
-      "published": "2026-09-04T18:17:54.360",
-      "project": "pjsip/pjproject",
-      "file": "pjmedia/src/pjmedia/transport_srtp_sdes.c",
-      "pre_lines": 814,
-      "post_lines": 823,
-      "url": "https://github.com/pjsip/pjproject/commit/a1b707c0c9b0506faf2a8a438b60f11ffd6a6fd9"
+      "cve": "CVE-2025-37933",
+      "cve_id": "CVE-2025-37933",
+      "cwe": "CWE-415",
+      "published": "2025-05-20T16:15:29.933",
+      "project": "torvalds/linux",
+      "file": "drivers/net/ethernet/marvell/octeon_ep/octep_main.c",
+      "function_name": "octep_hb_timeout_task",
+      "context_functions": [
+        "octep_stop",
+        "octep_hb_timeout_task"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1638,
+      "func_pre_lines": 60,
+      "func_post_lines": 60,
+      "url": "https://github.com/torvalds/linux/commit/c8d788f800f83b94d9db8b3dacc1d26be38a6ef4"
     },
     {
-      "cve_id": "CVE-2026-57163",
-      "cwe": "CWE-121",
-      "published": "2026-09-04T18:17:54.547",
-      "project": "pjsip/pjproject",
-      "file": "pjlib/src/pj/ssl_sock_gtls.c",
-      "pre_lines": 1332,
-      "post_lines": 1342,
-      "url": "https://github.com/pjsip/pjproject/commit/c4a151af86fadd16d9480b2603eeb2abf4fb4f78"
+      "cve": "CVE-2025-39727",
+      "cve_id": "CVE-2025-39727",
+      "cwe": "CWE-120",
+      "published": "2025-09-07T16:15:46.023",
+      "project": "torvalds/linux",
+      "file": "mm/swapfile.c",
+      "function_name": "setup_clusters",
+      "context_functions": [
+        "inc_cluster_info_page",
+        "setup_clusters"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 3967,
+      "func_pre_lines": 91,
+      "func_post_lines": 95,
+      "url": "https://github.com/torvalds/linux/commit/9b01ada580ee84fb319e7ecb5fb5b1f54a9eb799"
     },
     {
-      "cve_id": "CVE-2026-149077",
-      "cwe": "CWE-122",
-      "published": "2026-12-09T20:24:57.057",
-      "project": "nasa-jpl/ion-dtn",
-      "file": "cfdp/tcp/tcputa.c",
-      "pre_lines": 525,
-      "post_lines": 538,
-      "url": "https://github.com/nasa-jpl/ION-DTN/commit/ff83469e7857dfa4cdb3fad74f8cde45723b9306"
-    },
-    {
-      "cve_id": "CVE-2026-85748",
-      "cwe": "CWE-416",
-      "published": "2026-10-16T17:17:51.303",
-      "project": "mariadb/server",
-      "file": "sql/sp_rcontext.cc",
-      "pre_lines": 1002,
-      "post_lines": 1002,
-      "url": "https://github.com/MariaDB/server/commit/91156c3de58762196605150ab3f756fe952592d1"
-    },
-    {
+      "cve": "CVE-2026-123202",
       "cve_id": "CVE-2026-123202",
       "cwe": "CWE-121",
       "published": "2026-11-05T19:17:19.337",
       "project": "bakulf/libnxml",
       "file": "src/nxml_parser.c",
-      "pre_lines": 1385,
-      "post_lines": 1385,
+      "function_name": "__nxml_parse_get_attr",
+      "context_functions": [
+        "__nxml_parse_get_attr",
+        "__nxml_parse_get_attribute"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1385,
+      "func_pre_lines": 125,
+      "func_post_lines": 125,
       "url": "https://github.com/bakulf/libnxml/commit/fbac242374883edf2ec14127ca6d2accf4704b6a"
     },
     {
+      "cve": "CVE-2026-149077",
+      "cve_id": "CVE-2026-149077",
+      "cwe": "CWE-122",
+      "published": "2026-12-09T20:24:57.057",
+      "project": "nasa-jpl/ion-dtn",
+      "file": "cfdp/tcp/tcputa.c",
+      "function_name": "receivePdus",
+      "context_functions": [
+        "openAccessSocket",
+        "receivePdus"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 525,
+      "func_pre_lines": 179,
+      "func_post_lines": 192,
+      "url": "https://github.com/nasa-jpl/ION-DTN/commit/ff83469e7857dfa4cdb3fad74f8cde45723b9306"
+    },
+    {
+      "cve": "CVE-2025-37903",
+      "cve_id": "CVE-2025-37903",
+      "cwe": "CWE-416",
+      "published": "2025-05-20T16:15:26.683",
+      "project": "torvalds/linux",
+      "file": "drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_hdcp.c",
+      "function_name": "hdcp_reset_display",
+      "context_functions": [
+        "process_output",
+        "hdcp_reset_display"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 769,
+      "func_pre_lines": 39,
+      "func_post_lines": 43,
+      "url": "https://github.com/torvalds/linux/commit/e25139c4aa5621f2db8e86688c33546cdd885e42"
+    },
+    {
+      "cve": "CVE-2025-37975",
+      "cve_id": "CVE-2025-37975",
+      "cwe": "CWE-125",
+      "published": "2025-05-20T17:15:48.093",
+      "project": "torvalds/linux",
+      "file": "arch/riscv/kernel/module.c",
+      "function_name": "apply_relocate_add",
+      "context_functions": [
+        "process_accumulated_relocations",
+        "initialize_relocation_hashtable",
+        "apply_relocate_add"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 907,
+      "func_pre_lines": 219,
+      "func_post_lines": 219,
+      "url": "https://github.com/torvalds/linux/commit/a068ea00009d373d825c528f9c168501519211b4"
+    },
+    {
+      "cve": "CVE-2025-37943",
+      "cve_id": "CVE-2025-37943",
+      "cwe": "CWE-787",
+      "published": "2025-05-20T16:15:32.133",
+      "project": "torvalds/linux",
+      "file": "drivers/net/wireless/ath/ath12k/dp_rx.c",
+      "function_name": "ath12k_dp_rx_h_tkip_mic_err",
+      "context_functions": [
+        "ath12k_dp_rx_h_msdu_len",
+        "ath12k_dp_rx_h_tkip_mic_err",
+        "ath12k_dp_rx_h_rxdma_err"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 4448,
+      "func_pre_lines": 63,
+      "func_post_lines": 67,
+      "url": "https://github.com/torvalds/linux/commit/9a0dddfb30f120db3851627935851d262e4e7acb"
+    },
+    {
+      "cve": "CVE-2025-38193",
+      "cve_id": "CVE-2025-38193",
+      "cwe": "CWE-190",
+      "published": "2025-07-04T14:15:26.403",
+      "project": "torvalds/linux",
+      "file": "net/sched/sch_sfq.c",
+      "function_name": "sfq_change",
+      "context_functions": [
+        "sfq_drop",
+        "sfq_change",
+        "sfq_init"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 974,
+      "func_pre_lines": 212,
+      "func_post_lines": 218,
+      "url": "https://github.com/torvalds/linux/commit/f9b97d466e6026ccbdda30bb5b71965b67ccbc82"
+    },
+    {
+      "cve": "CVE-2025-37991",
+      "cve_id": "CVE-2025-37991",
+      "cwe": "CWE-415",
+      "published": "2025-05-20T18:15:45.997",
+      "project": "torvalds/linux",
+      "file": "arch/parisc/math-emu/driver.c",
+      "function_name": "handle_fpe",
+      "context_functions": [
+        "handle_fpe"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 112,
+      "func_pre_lines": 46,
+      "func_post_lines": 56,
+      "url": "https://github.com/torvalds/linux/commit/ec4584495868bd465fe60a3f771915c0e7ce7951"
+    },
+    {
+      "cve": "CVE-2026-31622",
+      "cve_id": "CVE-2026-31622",
+      "cwe": "CWE-120",
+      "published": "2026-04-24T15:16:41.487",
+      "project": "torvalds/linux",
+      "file": "net/nfc/digital_technology.c",
+      "function_name": "digital_in_recv_sdd_res",
+      "context_functions": [
+        "digital_in_send_sel_req",
+        "digital_in_recv_sdd_res"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1300,
+      "func_pre_lines": 100,
+      "func_post_lines": 106,
+      "url": "https://github.com/torvalds/linux/commit/f83b399aa05a0712e3b1569a30d3d90b3533d2ef"
+    },
+    {
+      "cve": "CVE-2026-73113",
       "cve_id": "CVE-2026-73113",
       "cwe": "CWE-122",
       "published": "2026-12-10T19:21:58.180",
       "project": "stmicroelectronics/stm32-mw-usb-host",
-      "file": "Class/HID/Src/usbh_hid_mouse.c",
-      "pre_lines": 290,
-      "post_lines": 295,
+      "file": "Core/Src/usbh_ioreq.c",
+      "function_name": "USBH_InterruptReceiveData",
+      "context_functions": [
+        "USBH_InterruptReceiveData"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 347,
+      "func_pre_lines": 16,
+      "func_post_lines": 16,
       "url": "https://github.com/STMicroelectronics/stm32-mw-usb-host/commit/0848d6e9edaace58c548a6955e03b1a280216cd6"
     },
     {
-      "cve_id": "CVE-2026-112402",
+      "cve": "CVE-2025-37916",
+      "cve_id": "CVE-2025-37916",
       "cwe": "CWE-416",
-      "published": "2026-10-19T22:17:07.633",
-      "project": "python-pillow/pillow",
-      "file": "src/libImaging/Geometry.c",
-      "pre_lines": 1177,
-      "post_lines": 1176,
-      "url": "https://github.com/python-pillow/Pillow/commit/aafa6c75f7cdabb9f409a8aac7c780bea31d08d9"
+      "published": "2025-05-20T16:15:28.170",
+      "project": "torvalds/linux",
+      "file": "drivers/net/ethernet/amd/pds_core/auxbus.c",
+      "function_name": "pdsc_auxbus_dev_del",
+      "context_functions": [
+        "pds_client_unregister",
+        "pdsc_auxbus_dev_del"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 257,
+      "func_pre_lines": 36,
+      "func_post_lines": 35,
+      "url": "https://github.com/torvalds/linux/commit/dfd76010f8e821b66116dec3c7d90dd2403d1396"
     },
     {
-      "cve_id": "CVE-2025-9732",
+      "cve": "CVE-2025-9300",
+      "cve_id": "CVE-2025-9300",
       "cwe": "CWE-787",
-      "published": "2025-08-31T14:15:32.220",
-      "project": "dcmtk/dcmtk",
-      "file": "dcmimgle/libsrc/dcmimage.cc",
-      "pre_lines": 794,
-      "post_lines": 795,
-      "url": "https://github.com/DCMTK/dcmtk/commit/7ad81d69b"
+      "published": "2025-08-21T13:15:37.873",
+      "project": "saitoha/libsixel",
+      "file": "src/encoder.c",
+      "function_name": "sixel_debug_print_palette",
+      "context_functions": [
+        "sixel_debug_print_palette"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 2069,
+      "func_pre_lines": 17,
+      "func_post_lines": 17,
+      "url": "https://github.com/saitoha/libsixel/commit/316c086e79d66b62c0c4bc66229ee894e4fdb7d1"
     },
     {
-      "cve_id": "CVE-2026-55869",
-      "cwe": "CWE-121",
-      "published": "2026-12-10T19:21:55.200",
-      "project": "haivision/srt",
-      "file": "srtcore/crypto.cpp",
-      "pre_lines": 929,
-      "post_lines": 943,
-      "url": "https://github.com/Haivision/srt/commit/604a406546c1e875423477290080b310f70b7169"
+      "cve": "CVE-2025-38069",
+      "cve_id": "CVE-2025-38069",
+      "cwe": "CWE-415",
+      "published": "2025-06-18T10:15:40.090",
+      "project": "torvalds/linux",
+      "file": "drivers/pci/endpoint/functions/pci-epf-test.c",
+      "function_name": "pci_epf_test_free_space",
+      "context_functions": [
+        "pci_epf_test_free_space",
+        "pci_epf_test_unbind"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1001,
+      "func_pre_lines": 26,
+      "func_post_lines": 27,
+      "url": "https://github.com/torvalds/linux/commit/fe2329eff5bee461ebcafadb6ca1df0cbf5945fd"
     },
     {
-      "cve_id": "CVE-2026-2240",
-      "cwe": "CWE-125",
-      "published": "2026-02-09T16:16:03.223",
-      "project": "janet-lang/janet",
-      "file": "src/core/io.c",
-      "pre_lines": 848,
-      "post_lines": 848,
-      "url": "https://github.com/janet-lang/janet/commit/4dd08a4cdef5b1c42d9a2c19fc24412e97ef51d5"
+      "cve": "CVE-2026-41254",
+      "cve_id": "CVE-2026-41254",
+      "cwe": "CWE-190",
+      "published": "2026-04-18T07:16:10.807",
+      "project": "mm2/little-cms",
+      "file": "src/cmslut.c",
+      "function_name": "CubeSize",
+      "context_functions": [
+        "CubeSize",
+        "cmsSliceSpace16",
+        "cmsSliceSpaceFloat"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1851,
+      "func_pre_lines": 85,
+      "func_post_lines": 86,
+      "url": "https://github.com/mm2/Little-CMS/commit/da6110b1d14abc394633a388209abd5ebedd7ab0"
     },
     {
-      "cve_id": "CVE-2025-58447",
-      "cwe": "CWE-787",
-      "published": "2025-09-09T23:15:36.497",
-      "project": "rathena/rathena",
-      "file": "src/login/loginclif.cpp",
-      "pre_lines": 572,
-      "post_lines": 572,
-      "url": "https://github.com/rathena/rathena/commit/2f5248b9cd9a8c6b42422ddecfc4cc2cd0e69e4b"
-    },
-    {
+      "cve": "CVE-2026-10669",
       "cve_id": "CVE-2026-10669",
       "cwe": "CWE-190",
       "published": "2026-07-14T15:16:55.210",
       "project": "zephyrproject-rtos/zephyr",
       "file": "arch/xtensa/core/mpu.c",
-      "pre_lines": 1199,
-      "post_lines": 1207,
+      "function_name": "arch_buffer_validate",
+      "context_functions": [
+        "arch_buffer_validate"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 1199,
+      "func_pre_lines": 70,
+      "func_post_lines": 77,
       "url": "https://github.com/zephyrproject-rtos/zephyr/commit/3b1bdaf5482188ca110ef9a411aaa8c7d3db3b16"
     },
     {
-      "cve_id": "CVE-2026-150007",
-      "cwe": "CWE-416",
-      "published": "2026-12-11T17:20:46.400",
-      "project": "open5gs/open5gs",
-      "file": "src/amf/amf-sm.c",
-      "pre_lines": 1319,
-      "post_lines": 1319,
-      "url": "https://github.com/open5gs/open5gs/commit/7fa3cb00034a246c7842107fde83514c2c7907e1"
+      "cve": "CVE-2025-62507",
+      "cve_id": "CVE-2025-62507",
+      "cwe": "CWE-787",
+      "published": "2025-11-04T22:16:38.330",
+      "project": "redis/redis",
+      "file": "src/t_stream.c",
+      "function_name": "xackdelCommand",
+      "context_functions": [
+        "streamParseStrictIDOrReply",
+        "streamDestroyNACK",
+        "xackdelCommand"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 4566,
+      "func_pre_lines": 105,
+      "func_post_lines": 107,
+      "url": "https://github.com/redis/redis/commit/5f83972188f6e5b1d6f1940218c650a9cbdf7741"
     },
     {
-      "cve_id": "CVE-2026-2242",
-      "cwe": "CWE-125",
-      "published": "2026-02-09T18:16:08.857",
-      "project": "janet-lang/janet",
-      "file": "src/core/specials.c",
-      "pre_lines": 1188,
-      "post_lines": 1190,
-      "url": "https://github.com/janet-lang/janet/commit/c43e06672cd9dacf2122c99f362120a17c34b391"
-    },
-    {
+      "cve": "CVE-2025-12875",
       "cve_id": "CVE-2025-12875",
       "cwe": "CWE-787",
       "published": "2025-11-07T21:15:40.557",
       "project": "makesoftwaresafe/mruby",
       "file": "mrbgems/mruby-array-ext/src/array.c",
-      "pre_lines": 1484,
-      "post_lines": 1491,
+      "function_name": "ary_fill_exec",
+      "context_functions": [
+        "ary_fill_exec"
+      ],
+      "interprocedural": false,
+      "file_pre_lines": 1484,
+      "func_pre_lines": 31,
+      "func_post_lines": 38,
       "url": "https://github.com/makesoftwaresafe/mruby/commit/93619f06dd378db6766666b30c08978311c7ec94"
     },
     {
-      "cve_id": "CVE-2026-3285",
-      "cwe": "CWE-125",
-      "published": "2026-02-27T03:16:03.397",
-      "project": "berry-lang/berry",
-      "file": "src/be_lexer.c",
-      "pre_lines": 919,
-      "post_lines": 920,
-      "url": "https://github.com/berry-lang/berry/commit/7149c59a39ba44feca261b12f06089f265fec176"
-    },
-    {
+      "cve": "CVE-2025-64330",
       "cve_id": "CVE-2025-64330",
       "cwe": "CWE-787",
       "published": "2025-11-26T23:15:48.093",
       "project": "oisf/suricata",
       "file": "src/output-json-alert.c",
-      "pre_lines": 1116,
-      "post_lines": 1121,
+      "function_name": "EveAddVerdict",
+      "context_functions": [
+        "EveAddVerdict",
+        "AlertJsonDecoderEvent"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 1116,
+      "func_pre_lines": 91,
+      "func_post_lines": 96,
       "url": "https://github.com/OISF/suricata/commit/482e5eac9218d007adbe2410d6c00173368ce947"
     },
     {
+      "cve": "CVE-2025-64332",
       "cve_id": "CVE-2025-64332",
       "cwe": "CWE-787",
       "published": "2025-11-26T23:15:48.430",
       "project": "oisf/suricata",
       "file": "src/util-file-decompression.c",
-      "pre_lines": 201,
-      "post_lines": 205,
+      "function_name": "FileSwfDecompression",
+      "context_functions": [
+        "FileIsSwfFile",
+        "FileSwfDecompression"
+      ],
+      "interprocedural": true,
+      "file_pre_lines": 201,
+      "func_pre_lines": 147,
+      "func_post_lines": 151,
       "url": "https://github.com/OISF/suricata/commit/ad446c9006a77490af51c468aae0ce934f4d2117"
-    },
-    {
-      "cve_id": "CVE-2025-64344",
-      "cwe": "CWE-787",
-      "published": "2025-11-26T23:15:49.080",
-      "project": "oisf/suricata",
-      "file": "src/util-lua-http.c",
-      "pre_lines": 327,
-      "post_lines": 344,
-      "url": "https://github.com/OISF/suricata/commit/e13fe6a90dba210a478148c4084f6f5db17c5b5a"
-    },
-    {
-      "cve_id": "CVE-2025-66216",
-      "cwe": "CWE-787",
-      "published": "2025-11-29T03:15:59.710",
-      "project": "jvde-github/ais-catcher",
-      "file": "Source/Marine/Message.cpp",
-      "pre_lines": 757,
-      "post_lines": 757,
-      "url": "https://github.com/jvde-github/AIS-catcher/commit/3de0ef785fc3c96265a71b37df7b0a82cb279312"
-    },
-    {
-      "cve_id": "CVE-2026-10848",
-      "cwe": "CWE-125",
-      "published": "2026-08-02T17:16:58.163",
-      "project": "zephyrproject-rtos/zephyr",
-      "file": "subsys/net/lib/ocpp/ocpp_j.c",
-      "pre_lines": 884,
-      "post_lines": 860,
-      "url": "https://github.com/zephyrproject-rtos/zephyr/commit/e500f7b81b5b8a867e28b2f4e59512cbfdd5ae75"
-    },
-    {
-      "cve_id": "CVE-2025-13654",
-      "cwe": "CWE-787",
-      "published": "2025-12-05T13:16:01.923",
-      "project": "zevv/duc",
-      "file": "src/libduc/buffer.c",
-      "pre_lines": 239,
-      "post_lines": 239,
-      "url": "https://github.com/zevv/duc/commit/8638c4365ffd9e1966bdef8af6339dbee8c17e66"
-    },
-    {
-      "cve_id": "CVE-2025-34450",
-      "cwe": "CWE-787",
-      "published": "2025-12-18T22:15:56.163",
-      "project": "dd32/rtl_433",
-      "file": "src/rfraw.c",
-      "pre_lines": 195,
-      "post_lines": 200,
-      "url": "https://github.com/dd32/rtl_433/commit/25e47f8"
-    },
-    {
-      "cve_id": "CVE-2025-34451",
-      "cwe": "CWE-787",
-      "published": "2025-12-18T22:15:56.320",
-      "project": "httpsgithu/proxychains-ng",
-      "file": "src/libproxychains.c",
-      "pre_lines": 945,
-      "post_lines": 945,
-      "url": "https://github.com/httpsgithu/proxychains-ng/commit/cc005b7"
-    },
-    {
-      "cve_id": "CVE-2026-44235",
-      "cwe": "CWE-125",
-      "published": "2026-09-17T18:16:43.850",
-      "project": "alanxz/rabbitmq-c",
-      "file": "librabbitmq/amqp_connection.c",
-      "pre_lines": 571,
-      "post_lines": 590,
-      "url": "https://github.com/alanxz/rabbitmq-c/commit/1d3afbb056fee5cc9ea05680bf32288715d0d802"
-    },
-    {
-      "cve_id": "CVE-2025-68973",
-      "cwe": "CWE-787",
-      "published": "2025-12-28T17:16:01.500",
-      "project": "gpg/gnupg",
-      "file": "g10/armor.c",
-      "pre_lines": 1615,
-      "post_lines": 1615,
-      "url": "https://github.com/gpg/gnupg/commit/115d138ba599328005c5321c0ef9f00355838ca9"
-    },
-    {
-      "cve_id": "CVE-2025-34468",
-      "cwe": "CWE-787",
-      "published": "2025-12-31T19:15:43.923",
-      "project": "obgm/libcoap",
-      "file": "src/coap_address.c",
-      "pre_lines": 940,
-      "post_lines": 945,
-      "url": "https://github.com/obgm/libcoap/commit/30db3ea"
-    },
-    {
-      "cve_id": "CVE-2026-102567",
-      "cwe": "CWE-125",
-      "published": "2026-09-29T15:17:18.177",
-      "project": "opennmt/ctranslate2",
-      "file": "src/models/model.cc",
-      "pre_lines": 898,
-      "post_lines": 902,
-      "url": "https://github.com/OpenNMT/CTranslate2/commit/d9b991e0700933a0c05373df8b52ed89cdcab96d"
-    },
-    {
-      "cve_id": "CVE-2026-108102",
-      "cwe": "CWE-125",
-      "published": "2026-10-09T15:17:10.850",
-      "project": "open5gs/open5gs",
-      "file": "lib/pfcp/types.c",
-      "pre_lines": 693,
-      "post_lines": 767,
-      "url": "https://github.com/open5gs/open5gs/commit/88e64fc1f87e0d321364b3bb710ef6a8f274e568"
-    },
-    {
-      "cve_id": "CVE-2026-107836",
-      "cwe": "CWE-125",
-      "published": "2026-10-09T18:17:05.310",
-      "project": "riot-os/riot",
-      "file": "sys/net/application_layer/nanocoap/sock.c",
-      "pre_lines": 1500,
-      "post_lines": 1529,
-      "url": "https://github.com/RIOT-OS/RIOT/commit/49b894cbe091510093273b98d92c4a17167d6839"
-    },
-    {
-      "cve_id": "CVE-2026-119053",
-      "cwe": "CWE-125",
-      "published": "2026-10-29T14:17:52.463",
-      "project": "lwip-tcpip/lwip",
-      "file": "src/apps/snmp/snmp_pbuf_stream.c",
-      "pre_lines": 156,
-      "post_lines": 159,
-      "url": "https://github.com/lwip-tcpip/lwip/commit/e98415014aca66ef0daefded8020763b9279a3b2"
-    },
-    {
-      "cve_id": "CVE-2026-141511",
-      "cwe": "CWE-125",
-      "published": "2026-12-01T21:17:11.497",
-      "project": "cesanta/mongoose",
-      "file": "src/tls_aes128.c",
-      "pre_lines": 1137,
-      "post_lines": 1138,
-      "url": "https://github.com/cesanta/mongoose/commit/a9df523f76f43a38bd53b4232b9cfd4c16869e71"
-    },
-    {
-      "cve_id": "CVE-2025-15536",
-      "cwe": "CWE-787",
-      "published": "2026-01-18T09:15:46.960",
-      "project": "byvoid/opencc",
-      "file": "src/MaxMatchSegmentation.cpp",
-      "pre_lines": 51,
-      "post_lines": 55,
-      "url": "https://github.com/BYVoid/OpenCC/commit/345c9a50ab07018f1b4439776bad78a0d40778ec"
-    },
-    {
-      "cve_id": "CVE-2026-1418",
-      "cwe": "CWE-787",
-      "published": "2026-01-26T04:16:10.360",
-      "project": "enocknt/gpac",
-      "file": "src/scene_manager/text_to_bifs.c",
-      "pre_lines": 542,
-      "post_lines": 548,
-      "url": "https://github.com/enocknt/gpac/commit/10c73b82cf0e367383d091db38566a0e4fe71772"
     }
   ]
 }

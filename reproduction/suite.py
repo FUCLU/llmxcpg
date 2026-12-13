@@ -16,7 +16,7 @@ from reproduction.session import restore_full_run, run_lock
 from reproduction.artifact_io import archive_artifacts, atomic_bytes, output_capacity, verify_checkpoint
 from reproduction.result_report import save_result_table
 
-DATASETS = ("sven", "reposvul", "formai", "primevul", "pkco")
+DATASETS = ("sven", "reposvul", "formai", "primevul", "pkco25", "pkco")
 
 
 def share_checkpoint_revisions(jobs):
