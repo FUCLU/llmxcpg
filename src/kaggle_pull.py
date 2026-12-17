@@ -222,15 +222,18 @@ def wait_for_run(command, kernel, wait=False, poll_seconds=30, timeout=43200):
         status = match.group(1).split(".")[-1].lower() if match else ""
         return status, output
 
+    terminal_statuses = ("complete", "completed", "error", "failed", "cancelled", "canceled", "cancel_acknowledged")
+    active_statuses = ("running", "queued", "cancel_requested")
+
     if not wait or not has_rich:
         while True:
             status, output = _poll_once()
             print(f"Kaggle: {status or output}", flush=True)
-            if status in ("complete", "completed", "error", "failed", "cancelled", "canceled"):
+            if status in terminal_statuses:
                 if status not in ("complete", "completed"):
                     print("Lượt Kaggle bị lỗi/dừng; sẽ thử lấy artifact từng phần đã được Kaggle lưu.")
                 return status
-            if status not in ("running", "queued"):
+            if status not in active_statuses:
                 raise RuntimeError("Không đọc được trạng thái Kaggle; chưa tải để tránh lấy nhầm lượt cũ.")
             if not wait:
                 raise RuntimeError("Kaggle đang chạy. Thêm --wait để tự chờ và tải khi lượt đã lưu kết thúc.")
@@ -248,13 +251,13 @@ def wait_for_run(command, kernel, wait=False, poll_seconds=30, timeout=43200):
             mins, secs = divmod(elapsed, 60)
             elapsed_str = f"{mins}m {secs}s"
             progress.update(task, description=f"[cyan]{kernel}[/] | Trạng thái: [bold yellow]{status or output}[/] | Đã chờ: [green]{elapsed_str}[/]")
-            if status in ("complete", "completed", "error", "failed", "cancelled", "canceled"):
+            if status in terminal_statuses:
                 if status not in ("complete", "completed"):
                     console.print(f"[yellow]Lượt Kaggle kết thúc với trạng thái '{status}'; sẽ thử lấy artifact từng phần đã lưu.[/]")
                 else:
                     console.print(f"[bold green]✔ Kaggle đã chạy hoàn tất sau {elapsed_str}! Đang kéo kết quả về...[/]")
                 return status
-            if status not in ("running", "queued"):
+            if status not in active_statuses:
                 raise RuntimeError("Không đọc được trạng thái Kaggle; chưa tải để tránh lấy nhầm lượt cũ.")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
